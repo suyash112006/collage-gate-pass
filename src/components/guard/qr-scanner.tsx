@@ -1,11 +1,13 @@
 "use client"
 
 import React, { useEffect, useRef, useState, useCallback } from "react"
+import { createPortal } from "react-dom"
 import jsQR from "jsqr"
-import { Camera, CameraOff, Search, QrCode } from "lucide-react"
+import { Camera, Search, QrCode, X } from "lucide-react"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 interface QRScannerProps {
-  onScan: (payload: string) => void
+  onScan: (payload: string, options?: { fromCamera?: boolean }) => Promise<void> | void
   isLoading?: boolean
 }
 
@@ -15,20 +17,29 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number>(0)
   const lastScannedRef = useRef<string>("")
+  const scanTimerRef = useRef<number | null>(null)
 
   const [cameraActive, setCameraActive] = useState(false)
+  const [scanDetected, setScanDetected] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [manualInput, setManualInput] = useState("")
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current)
     rafRef.current = 0
+    if (scanTimerRef.current) {
+      window.clearTimeout(scanTimerRef.current)
+      scanTimerRef.current = null
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop())
       streamRef.current = null
     }
+    setScanDetected(false)
     setCameraActive(false)
   }, [])
+
+  useBackToClose(cameraActive, stopCamera)
 
   useEffect(() => {
     return () => {
@@ -53,8 +64,17 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
         })
         if (code?.data && code.data !== lastScannedRef.current) {
           lastScannedRef.current = code.data
-          stopCamera()
-          onScan(code.data)
+          setScanDetected(true)
+
+          // Run backend verification while showing 1.5s scan animation inside full-screen camera
+          const verifyPromise = Promise.resolve(onScan(code.data, { fromCamera: true }))
+          const animPromise = new Promise<void>((resolve) => {
+            scanTimerRef.current = window.setTimeout(resolve, 1500)
+          })
+
+          Promise.all([verifyPromise, animPromise]).then(() => {
+            stopCamera()
+          })
           return
         }
       }
@@ -63,8 +83,36 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
     rafRef.current = requestAnimationFrame(scanFrame)
   }, [onScan, stopCamera])
 
+  // Attach MediaStream to full-screen <video> once mounted
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current) return
+    const video = videoRef.current
+    if (!video) return
+
+    let cancelled = false
+    video.srcObject = streamRef.current
+    video
+      .play()
+      .then(() => {
+        if (!cancelled) {
+          rafRef.current = requestAnimationFrame(scanFrame)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCameraError("Unable to start camera preview.")
+          stopCamera()
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [cameraActive, scanFrame, stopCamera])
+
   const startCamera = async () => {
     setCameraError(null)
+    setScanDetected(false)
     lastScannedRef.current = ""
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError("Camera access is not supported in this browser. Use manual entry below.")
@@ -76,11 +124,6 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
       })
       streamRef.current = stream
       setCameraActive(true)
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-        rafRef.current = requestAnimationFrame(scanFrame)
-      }
     } catch {
       setCameraError("Unable to access camera. Check browser permissions or enter Pass ID manually.")
       stopCamera()
@@ -90,75 +133,47 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!manualInput.trim()) return
-    onScan(manualInput.trim())
+    onScan(manualInput.trim(), { fromCamera: false })
   }
 
   return (
     <div className="sp-card sp-enter p-5 sm:p-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-full bg-[var(--sp-purple-soft)] text-[var(--sp-purple)] flex items-center justify-center">
-            <QrCode className="w-4 h-4" />
-          </span>
-          <div>
-            <h2 className="text-base font-bold text-[var(--sp-ink)]">QR Gate Scanner</h2>
-            <p className="text-xs text-[var(--sp-ink-secondary)]">
-              Scan student QR pass or enter Pass ID / QR token manually
-            </p>
-          </div>
+      <div className="flex items-center gap-2.5">
+        <span className="w-9 h-9 rounded-full bg-[var(--sp-purple-soft)] text-[var(--sp-purple)] flex items-center justify-center shrink-0">
+          <QrCode className="w-4 h-4" />
+        </span>
+        <div>
+          <h2 className="text-base font-bold text-[var(--sp-ink)]">QR Gate Scanner</h2>
+          <p className="text-xs text-[var(--sp-ink-secondary)]">
+            Scan student QR pass or enter Pass ID / QR token manually
+          </p>
         </div>
-
-        {cameraActive && (
-          <button
-            type="button"
-            onClick={stopCamera}
-            className="sp-press inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer bg-red-600 hover:bg-red-700 text-white"
-          >
-            <CameraOff className="w-3.5 h-3.5" />
-            Stop Camera
-          </button>
-        )}
       </div>
 
-      {/* Camera Viewport */}
+      {/* Idle Camera Box with Open Camera button */}
       <div className="relative rounded-2xl overflow-hidden bg-[var(--sp-gray)] dark:bg-black/60 border border-[var(--sp-hairline)] min-h-[220px] aspect-video max-h-[320px] flex items-center justify-center">
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          className={`w-full h-full object-cover ${cameraActive ? "block" : "hidden"}`}
-        />
         <canvas ref={canvasRef} className="hidden" />
-
-        {cameraActive && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="w-44 h-44 rounded-2xl border-2 border-[var(--sp-purple)] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+        <div className="text-center px-6 py-6 space-y-3">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] flex items-center justify-center text-[var(--sp-purple)]">
+            <Camera className="w-6 h-6" strokeWidth={1.75} />
           </div>
-        )}
-
-        {!cameraActive && (
-          <div className="text-center px-6 py-6 space-y-3">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] flex items-center justify-center text-[var(--sp-purple)]">
-              <Camera className="w-6 h-6" strokeWidth={1.75} />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-[var(--sp-ink)]">
-                Camera is idle
-              </p>
-              <p className="text-xs text-[var(--sp-ink-secondary)]">
-                Open camera to scan a student QR pass, or enter the Pass ID below.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={startCamera}
-              className="sp-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              Open Camera
-            </button>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[var(--sp-ink)]">
+              Camera is idle
+            </p>
+            <p className="text-xs text-[var(--sp-ink-secondary)]">
+              Open camera to scan a student QR pass, or enter the Pass ID below.
+            </p>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={startCamera}
+            className="sp-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            Open Camera
+          </button>
+        </div>
       </div>
 
       {cameraError && (
@@ -187,6 +202,92 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
           {isLoading ? "Verifying..." : "Verify Pass"}
         </button>
       </form>
+
+      {/* Full-Screen Camera Modal */}
+      {cameraActive &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black flex flex-col justify-between overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Full-screen QR scanner"
+          >
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+
+            {/* Dark vignette with centered cutout feel */}
+            <div className="pointer-events-none absolute inset-0 bg-black/35" />
+
+            {/* Top bar */}
+            <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white text-xs font-semibold">
+                <QrCode className="w-4 h-4 text-[var(--sp-lavender)]" />
+                Scan Student QR
+              </div>
+              <button
+                type="button"
+                onClick={stopCamera}
+                aria-label="Close camera"
+                className="sp-press inline-flex items-center justify-center w-10 h-10 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Center QR target frame + 1.5s scan animation */}
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6">
+              <div
+                className={`relative w-64 h-64 sm:w-72 sm:h-72 rounded-3xl border-2 transition-colors duration-300 overflow-hidden ${
+                  scanDetected
+                    ? "border-emerald-400 bg-emerald-500/15 shadow-[0_0_40px_rgba(16,185,129,0.45)]"
+                    : "border-white/70 bg-black/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+                }`}
+              >
+                {/* Corner accents */}
+                <span className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-[var(--sp-purple)] rounded-tl-2xl" />
+                <span className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-[var(--sp-purple)] rounded-tr-2xl" />
+                <span className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-[var(--sp-purple)] rounded-bl-2xl" />
+                <span className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-[var(--sp-purple)] rounded-br-2xl" />
+
+                {/* Sweeping scan line */}
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-4 top-0 h-1 rounded-full ${
+                    scanDetected
+                      ? "bg-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.95)]"
+                      : "bg-[var(--sp-purple)] shadow-[0_0_14px_rgba(137,66,254,0.9)]"
+                  } animate-[qrSweepFull_1.2s_ease-in-out_infinite]`}
+                />
+              </div>
+
+              <div className="mt-6 px-4 py-2.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-center">
+                <p className="text-xs sm:text-sm font-semibold text-white">
+                  {scanDetected
+                    ? "QR Detected — Verifying Gate Pass..."
+                    : "Align student QR code inside the frame"}
+                </p>
+              </div>
+            </div>
+
+            {/* Bottom bar */}
+            <div className="relative z-10 pb-8 flex justify-center">
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="sp-press px-6 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-xs font-semibold hover:bg-white/25 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

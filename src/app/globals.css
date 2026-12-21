@@ -1046,6 +1046,18 @@ body {
   animation: qrSweep 1s ease-in-out infinite;
 }
 
+@keyframes qrSweepFull {
+  0%,
+  100% {
+    transform: translateY(14px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(236px);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .portal-student *,
   .portal-student *::before,

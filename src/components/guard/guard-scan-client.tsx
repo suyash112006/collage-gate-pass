@@ -12,25 +12,33 @@ export function GuardScanClient() {
   const [scanData, setScanData] = useState<ScannedPassData | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const handleScan = (payload: string) => {
+  const handleScan = (payload: string, options?: { fromCamera?: boolean }) => {
     setError(null)
     setScanData(null)
-    setIsScanningAnim(true)
+    const fromCamera = Boolean(options?.fromCamera)
+    if (!fromCamera) {
+      setIsScanningAnim(true)
+    }
 
-    startTransition(async () => {
-      const [res] = await Promise.all([
-        verifyGatePassQr(payload),
-        new Promise((resolve) => setTimeout(resolve, 1000)),
-      ])
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        const res = await (fromCamera
+          ? verifyGatePassQr(payload)
+          : Promise.all([
+              verifyGatePassQr(payload),
+              new Promise((r) => setTimeout(r, 1200)),
+            ]).then(([v]) => v))
 
-      setIsScanningAnim(false)
+        setIsScanningAnim(false)
 
-      if (res.error || !res.data) {
-        setScanData(null)
-        setError(res.error || "Unable to verify gate pass.")
-      } else {
-        setScanData(res.data)
-      }
+        if (res.error || !res.data) {
+          setScanData(null)
+          setError(res.error || "Unable to verify gate pass.")
+        } else {
+          setScanData(res.data)
+        }
+        resolve()
+      })
     })
   }
 
