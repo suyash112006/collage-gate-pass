@@ -1058,6 +1058,15 @@ body {
   }
 }
 
+@keyframes qrFill1500 {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .portal-student *,
   .portal-student *::before,

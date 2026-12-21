@@ -64,6 +64,12 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
         })
         if (code?.data && code.data !== lastScannedRef.current) {
           lastScannedRef.current = code.data
+          // Freeze the camera on the captured QR frame while running the 1.5s scan animation
+          try {
+            video.pause()
+          } catch {
+            // ignore
+          }
           setScanDetected(true)
 
           // Run backend verification while showing 1.5s scan animation inside full-screen camera
@@ -266,12 +272,17 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
                 />
               </div>
 
-              <div className="mt-6 px-4 py-2.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-center">
+              <div className="mt-6 w-64 sm:w-72 px-4 py-3 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-center space-y-2">
                 <p className="text-xs sm:text-sm font-semibold text-white">
                   {scanDetected
-                    ? "QR Detected — Verifying Gate Pass..."
+                    ? "QR Captured — Verifying Pass..."
                     : "Align student QR code inside the frame"}
                 </p>
+                {scanDetected && (
+                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-400 animate-[qrFill1500_1.5s_ease-out_forwards]" />
+                  </div>
+                )}
               </div>
             </div>
 
