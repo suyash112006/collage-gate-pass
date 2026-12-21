@@ -46,8 +46,8 @@ export async function savePushSubscription(subscription: PushSubscriptionData) {
     .upsert({
       user_id: authData.user.id, // Strictly derived from auth
       endpoint: endpoint,
-      auth_key: keys.auth,
-      p256dh_key: keys.p256dh,
+      auth: keys.auth,
+      p256dh: keys.p256dh,
       updated_at: new Date().toISOString()
     }, { onConflict: 'endpoint' })
 
