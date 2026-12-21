@@ -108,22 +108,20 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={cameraActive ? stopCamera : startCamera}
-          className={`sp-press inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-            cameraActive
-              ? "bg-red-600 hover:bg-red-700 text-white"
-              : "bg-[var(--sp-black)] dark:bg-[var(--sp-lavender)] text-white dark:text-black"
-          }`}
-        >
-          {cameraActive ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
-          {cameraActive ? "Stop Camera" : "Start Camera"}
-        </button>
+        {cameraActive && (
+          <button
+            type="button"
+            onClick={stopCamera}
+            className="sp-press inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer bg-red-600 hover:bg-red-700 text-white"
+          >
+            <CameraOff className="w-3.5 h-3.5" />
+            Stop Camera
+          </button>
+        )}
       </div>
 
       {/* Camera Viewport */}
-      <div className="relative rounded-2xl overflow-hidden bg-[var(--sp-gray)] dark:bg-black/60 border border-[var(--sp-hairline)] aspect-video max-h-[320px] flex items-center justify-center">
+      <div className="relative rounded-2xl overflow-hidden bg-[var(--sp-gray)] dark:bg-black/60 border border-[var(--sp-hairline)] min-h-[220px] aspect-video max-h-[320px] flex items-center justify-center">
         <video
           ref={videoRef}
           playsInline
@@ -139,14 +137,26 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
         )}
 
         {!cameraActive && (
-          <div className="text-center px-6 py-8 space-y-2">
-            <Camera className="w-8 h-8 mx-auto text-[var(--sp-ink-secondary)] opacity-60" />
-            <p className="text-sm font-medium text-[var(--sp-ink)]">
-              Camera is idle
-            </p>
-            <p className="text-xs text-[var(--sp-ink-secondary)]">
-              Tap &ldquo;Start Camera&rdquo; to scan a student QR pass, or enter the Pass ID below.
-            </p>
+          <div className="text-center px-6 py-6 space-y-3">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] flex items-center justify-center text-[var(--sp-purple)]">
+              <Camera className="w-6 h-6" strokeWidth={1.75} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-[var(--sp-ink)]">
+                Camera is idle
+              </p>
+              <p className="text-xs text-[var(--sp-ink-secondary)]">
+                Open camera to scan a student QR pass, or enter the Pass ID below.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={startCamera}
+              className="sp-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              Open Camera
+            </button>
           </div>
         )}
       </div>

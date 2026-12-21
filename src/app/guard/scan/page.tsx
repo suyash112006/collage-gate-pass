@@ -11,7 +11,7 @@ export default function GuardScanPage() {
             Scan QR Code
           </h1>
           <p className="text-sm text-[var(--sp-ink-secondary)] mt-0.5">
-            Verify student gate passes at the campus entrance and record exits or returns
+            Verify student gate passes at the campus entrance
           </p>
         </div>
 
