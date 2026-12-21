@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useTransition } from "react"
-import { CheckCircle2, Clock, XCircle, AlertTriangle, LogOut, LogIn } from "lucide-react"
+import { CheckCircle2, Clock, XCircle, AlertTriangle } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { StatusBadge, ConfirmationModal } from "@/components/portal"
 import { recordGuardAction, type VerificationResultCode } from "@/app/actions/guard"
@@ -42,35 +42,35 @@ const RESULT_BANNER: Record<
   { title: string; subtitle: string; style: string; icon: React.ReactNode }
 > = {
   VALID: {
-    title: "Valid Approved Pass",
-    subtitle: "HOD authorized pass verified. Ready for gate action.",
+    title: "APPROVED — VALID PASS",
+    subtitle: "HOD authorized pass verified. Student cleared for gate action.",
     style:
-      "bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300",
-    icon: <CheckCircle2 className="w-6 h-6 shrink-0" />,
+      "bg-emerald-600 border-emerald-500 text-white shadow-lg shadow-emerald-600/20",
+    icon: <CheckCircle2 className="w-9 h-9 shrink-0 text-white" />,
   },
   PENDING: {
-    title: "Approval Pending",
+    title: "PENDING APPROVAL",
     subtitle: "This gate pass has not completed TG and HOD authorization.",
-    style: "bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300",
-    icon: <Clock className="w-6 h-6 shrink-0" />,
+    style: "bg-amber-500 border-amber-400 text-white shadow-lg shadow-amber-500/20",
+    icon: <Clock className="w-9 h-9 shrink-0 text-white" />,
   },
   REJECTED: {
-    title: "Pass Rejected",
-    subtitle: "This request was declined by TG or HOD.",
-    style: "bg-red-500/12 border-red-500/30 text-red-700 dark:text-red-300",
-    icon: <XCircle className="w-6 h-6 shrink-0" />,
+    title: "REJECTED PASS",
+    subtitle: "This request was rejected and is not valid for campus exit.",
+    style: "bg-red-600 border-red-500 text-white shadow-lg shadow-red-600/20",
+    icon: <XCircle className="w-9 h-9 shrink-0 text-white" />,
   },
   EXPIRED: {
-    title: "Pass Expired",
+    title: "REJECTED — EXPIRED PASS",
     subtitle: "Pass validity window has elapsed.",
-    style: "bg-red-500/12 border-red-500/30 text-red-700 dark:text-red-300",
-    icon: <AlertTriangle className="w-6 h-6 shrink-0" />,
+    style: "bg-red-600 border-red-500 text-white shadow-lg shadow-red-600/20",
+    icon: <AlertTriangle className="w-9 h-9 shrink-0 text-white" />,
   },
   ALREADY_USED: {
-    title: "Already Verified",
-    subtitle: "This pass has already completed exit and return.",
-    style: "bg-red-500/12 border-red-500/30 text-red-700 dark:text-red-300",
-    icon: <XCircle className="w-6 h-6 shrink-0" />,
+    title: "REJECTED — ALREADY USED",
+    subtitle: "This gate pass has already been verified at the gate.",
+    style: "bg-red-600 border-red-500 text-white shadow-lg shadow-red-600/20",
+    icon: <XCircle className="w-9 h-9 shrink-0 text-white" />,
   },
 }
 
@@ -103,10 +103,8 @@ export function VerificationResult({
         setDeclineOpen(false)
         setActionSuccess(
           action === "ENTRY_APPROVED"
-            ? "Campus exit approved and logged."
-            : action === "RETURN_APPROVED"
-            ? "Campus return approved. Pass marked Completed."
-            : "Exit declined and logged."
+            ? "Gate pass approved and logged."
+            : "Gate pass rejected and logged."
         )
         onActionComplete(pass.id)
       }
@@ -115,14 +113,20 @@ export function VerificationResult({
 
   return (
     <div className="sp-card p-5 sm:p-6 space-y-5 sp-enter">
-      {/* Verification Status Banner */}
-      <div className={`rounded-2xl border p-4 flex items-center gap-3.5 ${banner.style}`}>
-        {banner.icon}
-        <div className="flex-1 min-w-0">
-          <p className="text-base font-bold leading-tight">{banner.title}</p>
-          <p className="text-xs opacity-90 mt-0.5">{banner.subtitle}</p>
+      {/* Big Verification Status Banner (Green / Red) */}
+      <div className={`rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 ${banner.style}`}>
+        <div className="flex items-center gap-3.5 flex-1 min-w-0">
+          {banner.icon}
+          <div className="min-w-0">
+            <p className="text-xl sm:text-2xl font-bold tracking-tight leading-tight">
+              {banner.title}
+            </p>
+            <p className="text-xs sm:text-sm text-white/90 mt-1">{banner.subtitle}</p>
+          </div>
         </div>
-        <StatusBadge status={pass.status} />
+        <div className="shrink-0 self-start sm:self-center">
+          <StatusBadge status={pass.status} className="bg-white/95 text-black border-0 shadow-sm" />
+        </div>
       </div>
 
       {actionError && (
@@ -198,17 +202,17 @@ export function VerificationResult({
         </div>
       </div>
 
-      {/* Guard Actions */}
-      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+      {/* Guard Actions: Approve / Rejected */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
         {data.canDeclineEntry && (
           <button
             type="button"
             disabled={isPending}
             onClick={() => setDeclineOpen(true)}
-            className="sp-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="sp-press w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-base font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
-            <XCircle className="w-4 h-4" />
-            Decline Entry
+            <XCircle className="w-5 h-5" />
+            Rejected
           </button>
         )}
 
@@ -217,31 +221,19 @@ export function VerificationResult({
             type="button"
             disabled={isPending}
             onClick={() => executeAction("ENTRY_APPROVED")}
-            className="sp-press inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="sp-press w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
-            <LogOut className="w-4 h-4" />
-            Approve Entry (Exit)
-          </button>
-        )}
-
-        {data.canApproveReturn && (
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={() => executeAction("RETURN_APPROVED")}
-            className="sp-press inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <LogIn className="w-4 h-4" />
-            Approve Return
+            <CheckCircle2 className="w-5 h-5" />
+            Approve
           </button>
         )}
       </div>
 
       <ConfirmationModal
         open={declineOpen}
-        title="Decline Gate Entry"
-        description="This will block campus exit for this pass and record the refusal in the audit log."
-        confirmLabel="Decline Entry"
+        title="Reject Gate Pass"
+        description="This will reject the gate pass at the entrance and record it in the audit log."
+        confirmLabel="Reject"
         variant="danger"
         remarkLabel="Reason (Optional)"
         remarkPlaceholder="Add security note..."

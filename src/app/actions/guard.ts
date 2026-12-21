@@ -118,7 +118,12 @@ function evaluatePassVerification(pass: PassRecord): {
   ) {
     return { result: 'PENDING', canApproveEntry: false, canDeclineEntry: false, canApproveReturn: false }
   }
-  if (upper === 'COMPLETED' || upper === 'RETURN_APPROVED') {
+  if (
+    upper === 'COMPLETED' ||
+    upper === 'RETURN_APPROVED' ||
+    upper === 'OUTSIDE_CAMPUS' ||
+    upper === 'ENTRY_APPROVED'
+  ) {
     return { result: 'ALREADY_USED', canApproveEntry: false, canDeclineEntry: false, canApproveReturn: false }
   }
   if (upper === 'EXPIRED') {
@@ -127,17 +132,8 @@ function evaluatePassVerification(pass: PassRecord): {
 
   // Expiry check for passes not yet exited whose return_date has already passed
   const effectiveReturnDate = pass.return_date || pass.pass_date
-  if (
-    effectiveReturnDate &&
-    effectiveReturnDate < todayIso &&
-    upper !== 'OUTSIDE_CAMPUS' &&
-    upper !== 'ENTRY_APPROVED'
-  ) {
+  if (effectiveReturnDate && effectiveReturnDate < todayIso) {
     return { result: 'EXPIRED', canApproveEntry: false, canDeclineEntry: false, canApproveReturn: false }
-  }
-
-  if (upper === 'OUTSIDE_CAMPUS' || upper === 'ENTRY_APPROVED') {
-    return { result: 'VALID', canApproveEntry: false, canDeclineEntry: false, canApproveReturn: true }
   }
 
   // QR_GENERATED, HOD_APPROVED, or legacy APPROVED
