@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { Maximize2, X } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
 import { GuardianMark } from "@/components/ui/guardian-logo"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 interface GatePassQrTriggerProps {
   qrPayload: string
@@ -24,6 +25,7 @@ export function GatePassQrTrigger({
   title = "Active Gate Pass",
 }: GatePassQrTriggerProps) {
   const [open, setOpen] = useState(false)
+  useBackToClose(open, () => setOpen(false))
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : ""

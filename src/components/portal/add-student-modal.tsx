@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { UserPlus, X } from "lucide-react"
 import { StudentSelect } from "@/components/student/student-select"
 import { addStudentByStaff } from "@/app/actions/staff-students"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 const DEPARTMENTS = [
   { value: "Computer Science", label: "Computer Science" },
@@ -64,6 +65,9 @@ export function AddStudentModal({
   const [password, setPassword] = useState("Demo@1234")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useBackToClose(open, () => {
+    if (!isLoading) onClose()
+  })
 
   useEffect(() => {
     if (!open) return

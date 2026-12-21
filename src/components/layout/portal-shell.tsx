@@ -35,6 +35,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PushManager } from "@/components/push/push-manager"
 import { useTheme, useIsMounted } from "@/components/theme/theme-provider"
 import type { PortalRole } from "@/lib/gate-pass-status"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 export type PortalIconName =
   | "dashboard"
@@ -133,6 +134,8 @@ export function PortalShell({
   const mounted = useIsMounted()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  useBackToClose(drawerOpen, () => setDrawerOpen(false))
+  useBackToClose(dropdownOpen, () => setDropdownOpen(false))
   const dropdownRef = useRef<HTMLDivElement>(null)
   const topNavRef = useRef<HTMLElement>(null)
   const topItemRefs = useRef<(HTMLAnchorElement | null)[]>([])

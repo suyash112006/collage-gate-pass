@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { X, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 export interface ConfirmationModalProps {
   open: boolean
@@ -35,6 +36,9 @@ export function ConfirmationModal({
   onClose,
 }: ConfirmationModalProps) {
   const [remark, setRemark] = useState("")
+  useBackToClose(open, () => {
+    if (!isLoading) onClose()
+  })
 
   useEffect(() => {
     if (!open) setRemark("")

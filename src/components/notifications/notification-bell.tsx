@@ -13,6 +13,7 @@ import {
 import Link from "next/link"
 import { getNotifications, getUnreadNotificationCount, markNotificationAsRead, markAllNotificationsAsRead } from "@/app/actions/notifications"
 import { usePathname, useRouter } from "next/navigation"
+import { useBackToClose } from "@/lib/use-back-to-close"
 
 type Notification = {
   id: string
@@ -29,6 +30,7 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  useBackToClose(isOpen, () => setIsOpen(false))
   const dropdownRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const pathname = usePathname()
