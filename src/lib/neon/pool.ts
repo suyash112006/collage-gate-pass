@@ -29,5 +29,14 @@ export async function dbQuery<T extends QueryResultRow = QueryResultRow>(
   params?: unknown[]
 ): Promise<QueryResult<T>> {
   const pool = getPool()
-  return pool.query<T>(text, params)
+  const res = await pool.query<T>(text, params)
+  for (const row of res.rows) {
+    for (const key of Object.keys(row)) {
+      const val = row[key]
+      if (val instanceof Date) {
+        ;(row as Record<string, unknown>)[key] = val.toISOString()
+      }
+    }
+  }
+  return res
 }
