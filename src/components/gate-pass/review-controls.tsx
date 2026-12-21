@@ -3,153 +3,166 @@
 import { useState, useTransition } from "react"
 import { reviewGatePass } from "@/app/actions/gate-pass"
 import { useRouter } from "next/navigation"
-import { CheckCircle2, XCircle, AlertCircle } from "lucide-react"
+import { CheckCircle2, XCircle, AlertCircle, Send } from "lucide-react"
+import { ConfirmationModal } from "@/components/portal"
+import { normalizeGatePassStatus } from "@/lib/gate-pass-status"
 
-export function ReviewControls({ passId, initialStatus }: { passId: string, initialStatus: string }) {
+export function ReviewControls({
+  passId,
+  initialStatus,
+}: {
+  passId: string
+  initialStatus: string
+}) {
   const router = useRouter()
   const [optimisticStatus, setOptimisticStatus] = useState<string | null>(null)
   const currentStatus = optimisticStatus || initialStatus
+  const norm = normalizeGatePassStatus(currentStatus)
+
   const [isPending, startTransition] = useTransition()
-  const [isDeclining, setIsDeclining] = useState(false)
-  const [remark, setRemark] = useState("")
+  const [modalMode, setModalMode] = useState<"approve" | "reject" | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [successNote, setSuccessNote] = useState<string | null>(null)
 
+  const isPendingTg = norm === "PENDING_TG"
+  const isForwardedOrDone =
+    norm === "TG_APPROVED" ||
+    norm === "PENDING_HOD" ||
+    norm === "HOD_APPROVED" ||
+    norm === "QR_GENERATED" ||
+    norm === "ENTRY_APPROVED" ||
+    norm === "OUTSIDE_CAMPUS" ||
+    norm === "RETURN_APPROVED" ||
+    norm === "COMPLETED"
 
-  const handleApprove = () => {
-    // If pending, use confirm. If declined, no confirm needed (as it is a direct action to approve)
-    if (currentStatus === 'pending' && !window.confirm("Are you sure you want to approve this gate pass?")) return
-
+  const handleConfirm = (remark: string) => {
+    if (!modalMode) return
+    const decision = modalMode === "approve" ? "approved" : "declined"
     setError(null)
+
     startTransition(async () => {
-      const result = await reviewGatePass(passId, "approved")
+      const result = await reviewGatePass(passId, decision, remark)
       if (result.error) {
         setError(result.error)
       } else {
-        setOptimisticStatus("approved")
-        router.refresh()
-      }
-    })
-  }
-
-  const handleDecline = () => {
-    if (!isDeclining) {
-      setIsDeclining(true)
-      return
-    }
-
-    if (!window.confirm("Are you sure you want to decline this gate pass?")) return
-
-    setError(null)
-    startTransition(async () => {
-      const result = await reviewGatePass(passId, "declined", remark)
-      if (result.error) {
-        setError(result.error)
-      } else {
-        setOptimisticStatus("declined")
-        setIsDeclining(false)
-        setRemark("")
+        setOptimisticStatus(decision === "approved" ? "PENDING_HOD" : "TG_REJECTED")
+        setSuccessNote(
+          decision === "approved"
+            ? "Approved and forwarded to HOD for final authorization."
+            : "Gate pass rejected and student notified."
+        )
+        setModalMode(null)
         router.refresh()
       }
     })
   }
 
   return (
-    <div className="flex flex-col space-y-5">
+    <div className="space-y-4">
       {error && (
-        <div className="rounded-xl bg-red-50 dark:bg-red-500/10 p-4 border border-red-200 dark:border-red-900/50 flex items-start gap-3">
+        <div className="rounded-2xl bg-red-500/10 p-4 border border-red-500/20 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-semibold text-red-800 dark:text-red-400">Action Failed</p>
-            <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">{error}</p>
+            <p className="text-sm font-semibold text-red-700 dark:text-red-300">Action Failed</p>
+            <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">{error}</p>
           </div>
         </div>
       )}
 
-      {currentStatus !== 'pending' && (
-        <div className="flex items-center gap-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] mb-4">
-          <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{
-            backgroundColor: currentStatus === 'approved' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-            color: currentStatus === 'approved' ? '#22C55E' : '#EF4444'
-          }}>
-            {currentStatus === 'approved' ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
+      {successNote && (
+        <div className="rounded-2xl bg-emerald-500/10 p-4 border border-emerald-500/20 flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
+            {successNote}
+          </p>
+        </div>
+      )}
+
+      {!isPendingTg && (
+        <div className="flex items-center gap-3 p-4 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)]">
+          <div
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+              isForwardedOrDone
+                ? "bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]"
+                : "bg-red-500/10 text-red-600 dark:text-red-400"
+            }`}
+          >
+            {isForwardedOrDone ? (
+              <Send className="w-4 h-4" />
+            ) : (
+              <XCircle className="w-4 h-4" />
+            )}
           </div>
           <div>
-            <p className="text-sm font-medium text-[var(--color-text)]">
-              This request was <span className="font-bold capitalize" style={{
-                color: currentStatus === 'approved' ? '#22C55E' : '#EF4444'
-              }}>{currentStatus}</span>.
+            <p className="text-sm font-semibold text-[var(--sp-ink)]">
+              {isForwardedOrDone
+                ? "Forwarded to HOD Portal"
+                : "Rejected at TG Review"}
+            </p>
+            <p className="text-xs text-[var(--sp-ink-secondary)]">
+              {isForwardedOrDone
+                ? "QR codes are issued only after final HOD approval."
+                : "The student has been notified of the rejection."}
             </p>
           </div>
         </div>
       )}
 
-      {isDeclining && (
-        <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-          <label htmlFor="remark" className="block text-sm font-semibold text-[var(--color-text)]">
-            Decline Remark <span className="text-[var(--color-secondary)] font-normal">(Optional)</span>
-          </label>
-          <textarea
-            id="remark"
-            rows={3}
-            className="block w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-secondary)] text-sm focus:border-[var(--color-portal)] focus:ring-[var(--color-portal)] p-3 transition-colors resize-none"
-            placeholder="Provide a reason for declining..."
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-            disabled={isPending}
-          />
-        </div>
-      )}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+        <p className="text-xs text-[var(--sp-ink-secondary)]">
+          Stage 1 TG Decision • Approving forwards this pass to the HOD queue.
+        </p>
 
-      <div className="flex flex-col sm:flex-row sm:justify-end gap-3 pt-4 border-t border-[var(--color-border)]">
-        {isDeclining && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsDeclining(false)
-              setRemark("")
-              setError(null)
-            }}
-            disabled={isPending}
-            className="inline-flex justify-center items-center rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-background)] focus:outline-none focus:ring-2 focus:ring-[var(--color-portal)] focus:ring-offset-2 focus:ring-offset-[var(--color-background)] transition-colors disabled:opacity-50"
-          >
-            Cancel
-          </button>
-        )}
-        {(currentStatus === 'pending' || currentStatus === 'approved') && (
-          <button
-            type="button"
-            onClick={handleDecline}
-            disabled={isPending}
-            className="inline-flex justify-center items-center gap-2 rounded-md border border-transparent bg-red-600 hover:bg-red-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 focus:ring-offset-[var(--color-background)] transition-colors disabled:opacity-50"
-          >
-            {isPending && isDeclining ? (
-              "DECLINING..."
-            ) : (
-              <>
-                <XCircle className="w-4 h-4" />
-                {isDeclining ? "Decline Request" : "DECLINE"}
-              </>
-            )}
-          </button>
-        )}
-        {!isDeclining && (currentStatus === 'pending' || currentStatus === 'declined') && (
-          <button
-            type="button"
-            onClick={handleApprove}
-            disabled={isPending}
-            className="inline-flex justify-center items-center gap-2 rounded-md border border-transparent bg-green-600 hover:bg-green-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:ring-offset-[var(--color-background)] transition-colors disabled:opacity-50"
-          >
-            {isPending && !isDeclining ? (
-              "APPROVING..."
-            ) : (
-              <>
-                <CheckCircle2 className="w-4 h-4" />
-                APPROVE
-              </>
-            )}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {(isPendingTg || isForwardedOrDone) && (
+            <button
+              type="button"
+              onClick={() => setModalMode("reject")}
+              disabled={isPending}
+              className="sp-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <XCircle className="w-4 h-4" />
+              Reject
+            </button>
+          )}
+          {(isPendingTg || norm === "TG_REJECTED") && (
+            <button
+              type="button"
+              onClick={() => setModalMode("approve")}
+              disabled={isPending}
+              className="sp-press inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Approve &amp; Forward to HOD
+            </button>
+          )}
+        </div>
       </div>
+
+      <ConfirmationModal
+        open={modalMode !== null}
+        title={
+          modalMode === "approve"
+            ? "Approve & Forward to HOD"
+            : "Reject Gate Pass Request"
+        }
+        description={
+          modalMode === "approve"
+            ? "This will approve Stage 1 TG review and forward the request to the HOD Portal."
+            : "The student will be notified that their request was rejected."
+        }
+        confirmLabel={modalMode === "approve" ? "Approve & Forward" : "Reject Request"}
+        variant={modalMode === "approve" ? "primary" : "danger"}
+        remarkLabel="TG Remarks (Optional)"
+        remarkPlaceholder={
+          modalMode === "approve"
+            ? "Add optional notes for the HOD..."
+            : "Provide a clear reason for rejection..."
+        }
+        isLoading={isPending}
+        onConfirm={handleConfirm}
+        onClose={() => setModalMode(null)}
+      />
     </div>
   )
 }

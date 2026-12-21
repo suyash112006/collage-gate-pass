@@ -50,15 +50,15 @@ export default async function TGStudentsPage() {
       .order('created_at', { ascending: false })
 
     if (studentsData) {
-      students = studentsData.map(s => {
+      students = (studentsData as Array<Record<string, unknown>>).map(s => {
         const profile = s.profiles as unknown as Record<string, string>
         return {
-          id: s.id,
-          student_id: s.student_id,
-          department: s.department,
-          year: s.year,
-          status: s.status,
-          created_at: s.created_at,
+          id: s.id as string,
+          student_id: s.student_id as string,
+          department: s.department as string,
+          year: s.year as string,
+          status: s.status as string,
+          created_at: s.created_at as string,
           full_name: profile?.full_name || 'Unknown',
           email: profile?.email || ''
         }
@@ -70,9 +70,9 @@ export default async function TGStudentsPage() {
     <DashboardLayout userRole="TG">
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">Student Management</h1>
-          <p className="text-sm text-[var(--color-secondary)] mt-1">
-            Manage student access and approval requests
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sp-ink)]">Student Records</h1>
+          <p className="text-sm text-[var(--sp-ink-secondary)] mt-1">
+            Manage assigned student accounts and access status
           </p>
         </div>
 

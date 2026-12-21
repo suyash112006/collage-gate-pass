@@ -1,11 +1,21 @@
 "use client"
 
 import React, { useState } from "react"
-import { Card, CardContent } from "@/components/ui/card"
 import { Avatar } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { User, Mail, Phone, Hash, Building, Layers, Edit2, X, Check } from "lucide-react"
+import {
+  Building,
+  Check,
+  CheckCircle2,
+  Edit2,
+  Hash,
+  Layers,
+  Mail,
+  Phone,
+  ShieldCheck,
+  User,
+  X,
+} from "lucide-react"
 import { updateStudentProfile } from "@/app/actions/profile"
 
 type StudentProfileProps = {
@@ -21,10 +31,16 @@ type StudentProfileProps = {
   studentPhone: string
 }
 
-export function StudentProfileClient({ studentData, studentName, studentEmail, studentPhone }: StudentProfileProps) {
+export function StudentProfileClient({
+  studentData,
+  studentName,
+  studentEmail,
+  studentPhone,
+}: StudentProfileProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
 
   const [formData, setFormData] = useState({
     full_name: studentName,
@@ -44,7 +60,8 @@ export function StudentProfileClient({ studentData, studentName, studentEmail, s
   const handleSave = async () => {
     setIsLoading(true)
     setError(null)
-    
+    setSaved(false)
+
     const submitData = new FormData()
     submitData.append("full_name", formData.full_name)
     submitData.append("student_id", formData.student_id)
@@ -62,136 +79,264 @@ export function StudentProfileClient({ studentData, studentName, studentEmail, s
     } else {
       setIsEditing(false)
       setIsLoading(false)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
     }
   }
 
   return (
-    <Card className="overflow-hidden">
-      {/* Polished Header Banner */}
-      <div className="bg-[var(--color-portal-light)]/40 dark:bg-[var(--color-portal-light)] relative p-4 sm:p-6 border-b border-[var(--color-border)]">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-6 relative z-10">
-          <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left w-full">
-            <Avatar name={formData.full_name} size="lg" className="w-28 h-28 text-3xl ring-4 ring-[var(--color-surface)] shadow-md" />
-            <div className="mt-2 sm:mt-0 flex-1">
-              <h2 className="text-2xl font-bold text-[var(--color-text)]">{formData.full_name}</h2>
-              <p className="text-sm font-mono text-[var(--color-portal)] font-semibold mt-1">ID: {formData.student_id}</p>
-              <p className="text-sm text-[var(--color-secondary)] mt-1">{formData.department} • {formData.year} Year (Div {formData.division})</p>
-            </div>
-            
-            <div className="flex flex-col gap-3 self-center sm:self-center w-full sm:w-auto mt-4 sm:mt-0 items-center sm:items-end">
-              <span className="px-3 py-1.5 rounded-full bg-[var(--color-portal)] text-white text-xs font-semibold shadow-sm text-center">
-                Student Account Active
-              </span>
-              {!isEditing ? (
-                <Button variant="outline" size="sm" onClick={() => setIsEditing(true)} className="gap-2 bg-[var(--color-surface)] shadow-sm">
-                  <Edit2 className="w-4 h-4" /> Edit Profile
-                </Button>
-              ) : (
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setIsEditing(false)} disabled={isLoading} className="text-red-500 hover:text-red-600 bg-[var(--color-surface)] shadow-sm">
-                    <X className="w-4 h-4 mr-1" /> Cancel
-                  </Button>
-                  <Button size="sm" onClick={handleSave} isLoading={isLoading} className="shadow-sm">
-                    <Check className="w-4 h-4 mr-1" /> Confirm
-                  </Button>
-                </div>
-              )}
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch w-full">
+      {/* Left Column (4 cols): Matte Black Student ID Card + Account Status */}
+      <section className="xl:col-span-4 flex flex-col gap-4 min-w-0">
+        <div className="rounded-[24px] bg-[var(--sp-black)] dark:bg-[#222230] dark:border dark:border-white/12 text-white p-6 sp-id-grid sp-enter sp-delay-1 flex flex-col justify-between min-h-[250px]">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Active student
+            </span>
+            <div className="flex -space-x-1.5" aria-hidden="true">
+              <span className="w-4 h-4 rounded-full bg-[var(--sp-purple)]" />
+              <span className="w-4 h-4 rounded-full bg-[var(--sp-lavender)] opacity-90" />
             </div>
           </div>
+
+          <div className="flex items-center gap-4 my-6">
+            <Avatar
+              name={formData.full_name}
+              size="lg"
+              className="w-16 h-16 rounded-full !bg-none !bg-[var(--sp-purple)] !text-white !border-0 text-xl font-semibold shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold text-white truncate">{formData.full_name}</h2>
+              <p className="text-xs text-white/65 truncate mt-0.5">{formData.department}</p>
+              <p className="text-xs text-white/50 truncate mt-0.5">
+                {formData.year} Year · Division {formData.division}
+              </p>
+            </div>
+          </div>
+
+          <dl className="pt-4 border-t border-white/15 grid grid-cols-2 gap-4 text-xs">
+            <div>
+              <dt className="text-white/50">Student ID</dt>
+              <dd className="font-mono text-white mt-0.5 tabular-nums">{formData.student_id}</dd>
+            </div>
+            <div>
+              <dt className="text-white/50">Roll number</dt>
+              <dd className="font-mono text-white mt-0.5 tabular-nums">{formData.roll_no}</dd>
+            </div>
+          </dl>
         </div>
-      </div>
-      
-      <CardContent className="p-6 pt-8 relative">
+
+        {/* Account Verification Card */}
+        <div className="sp-card p-5 flex-1 flex flex-col justify-between gap-4 sp-enter sp-delay-2">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--sp-purple-soft)] text-[var(--sp-purple)] shrink-0">
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.85} />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--sp-ink)]">Verified portal access</h3>
+              <p className="text-xs text-[var(--sp-ink-secondary)] mt-0.5 leading-relaxed">
+                Your profile is linked to your Teacher Guardian and used on every digital gate pass you submit.
+              </p>
+            </div>
+          </div>
+
+          {!isEditing ? (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="sp-cta-btn w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-white text-sm font-semibold cursor-pointer"
+            >
+              <Edit2 className="relative z-10 w-4 h-4" strokeWidth={1.85} />
+              <span className="relative z-10">Edit profile</span>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(false)
+                  setError(null)
+                }}
+                disabled={isLoading}
+                className="sp-press inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-full bg-[var(--sp-white)] border border-[var(--sp-hairline-strong)] text-xs font-semibold text-[var(--sp-ink)] cursor-pointer hover:bg-[var(--sp-gray)] disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.9} />
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={isLoading}
+                className="sp-cta-btn inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+              >
+                <Check className="relative z-10 w-3.5 h-3.5" strokeWidth={2} />
+                <span className="relative z-10">{isLoading ? "Saving..." : "Save"}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Right Column (8 cols): Personal & Academic Details Bento Card */}
+      <section className="xl:col-span-8 sp-card p-6 flex flex-col gap-5 sp-enter sp-delay-2">
+        <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--sp-hairline)]">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--sp-ink)]">Personal information</h2>
+            <p className="text-xs text-[var(--sp-ink-secondary)] mt-0.5">
+              {isEditing ? "Update your details and click Save" : "Your official student record"}
+            </p>
+          </div>
+          {saved && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+              Saved
+            </span>
+          )}
+        </div>
+
         {error && (
-          <div className="mb-6 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-400 text-sm">
+          <div className="p-3.5 rounded-2xl bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-medium">
             {error}
           </div>
         )}
 
-        {/* Profile Fields Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
-          
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <User className="w-4 h-4 text-[var(--color-portal)]" /> Full Name
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm flex-1">
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <User className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Full name
             </span>
             {isEditing ? (
-              <Input name="full_name" value={formData.full_name} onChange={handleChange} className="h-8 text-sm" placeholder="Full Name" />
+              <Input
+                name="full_name"
+                value={formData.full_name}
+                onChange={handleChange}
+                className="h-10 text-sm rounded-xl"
+                placeholder="Full name"
+              />
             ) : (
-              <p className="font-semibold text-[var(--color-text)]">{studentName}</p>
+              <p className="text-base font-semibold text-[var(--sp-ink)]">{formData.full_name}</p>
             )}
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <Mail className="w-4 h-4 text-[var(--color-portal)]" /> Email Address
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <Mail className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Email address
             </span>
-            <p className="font-semibold text-[var(--color-text)]">{studentEmail}</p>
+            <p className="text-base font-semibold text-[var(--sp-ink)] truncate">{studentEmail}</p>
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <Hash className="w-4 h-4 text-[var(--color-portal)]" /> Student ID / Roll No
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <Hash className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Student ID / roll number
             </span>
             {isEditing ? (
-              <div className="flex items-center gap-4 mt-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-[var(--color-secondary)] whitespace-nowrap">Stu</span>
-                  <Input name="student_id" value={formData.student_id} onChange={handleChange} className="h-8 text-sm w-28 font-mono text-center" placeholder="STU-001" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-[var(--color-secondary)] whitespace-nowrap">R</span>
-                  <Input name="roll_no" value={formData.roll_no} onChange={handleChange} className="h-8 text-sm w-24 font-mono text-center" placeholder="R-01" />
-                </div>
+              <div className="flex items-center gap-2.5">
+                <Input
+                  name="student_id"
+                  value={formData.student_id}
+                  onChange={handleChange}
+                  className="h-10 text-sm font-mono rounded-xl"
+                  placeholder="STU-001"
+                />
+                <Input
+                  name="roll_no"
+                  value={formData.roll_no}
+                  onChange={handleChange}
+                  className="h-10 text-sm font-mono rounded-xl"
+                  placeholder="R-01"
+                />
               </div>
             ) : (
-              <p className="font-mono font-semibold text-[var(--color-text)]">{studentData.student_id} / {studentData.roll_no}</p>
+              <p className="font-mono text-base font-semibold text-[var(--sp-ink)] tabular-nums">
+                {formData.student_id} / {formData.roll_no}
+              </p>
             )}
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <Phone className="w-4 h-4 text-[var(--color-portal)]" /> Phone Number
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <Phone className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Phone number
             </span>
             {isEditing ? (
-              <Input name="phone" value={formData.phone} onChange={handleChange} className="h-8 text-sm" placeholder="e.g. 1234567890" />
+              <Input
+                name="phone"
+                value={formData.phone}
+                onChange={handleChange}
+                className="h-10 text-sm rounded-xl"
+                placeholder="Phone number"
+              />
             ) : (
-              <p className="font-semibold text-[var(--color-text)]">{studentPhone}</p>
+              <p className="text-base font-semibold text-[var(--sp-ink)] tabular-nums">
+                {formData.phone || "Not provided"}
+              </p>
             )}
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <Building className="w-4 h-4 text-[var(--color-portal)]" /> Department
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <Building className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Department
             </span>
             {isEditing ? (
-              <Input name="department" value={formData.department} onChange={handleChange} className="h-8 text-sm" placeholder="e.g. Computer Science" />
+              <Input
+                name="department"
+                value={formData.department}
+                onChange={handleChange}
+                className="h-10 text-sm rounded-xl"
+                placeholder="Department"
+              />
             ) : (
-              <p className="font-semibold text-[var(--color-text)]">{studentData.department}</p>
+              <p className="text-base font-semibold text-[var(--sp-ink)]">{formData.department}</p>
             )}
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] shadow-sm transition-colors duration-200">
-            <span className="text-[var(--color-secondary)] font-medium flex items-center gap-2 text-xs uppercase tracking-wider">
-              <Layers className="w-4 h-4 text-[var(--color-portal)]" /> Year & Division
+          <div className="sp-tile p-4 space-y-2">
+            <span className="text-xs font-medium text-[var(--sp-ink-secondary)] flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
+                <Layers className="w-3.5 h-3.5" strokeWidth={1.85} />
+              </span>
+              Year and division
             </span>
             {isEditing ? (
-              <div className="flex items-center gap-6 mt-1">
-                <div className="flex items-center gap-2">
-                  <Input name="year" value={formData.year} onChange={handleChange} className="h-8 text-sm w-16 text-center" placeholder="3" />
-                  <span className="text-sm font-medium text-[var(--color-secondary)] whitespace-nowrap">Year</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-[var(--color-secondary)] whitespace-nowrap">Div</span>
-                  <Input name="division" value={formData.division} onChange={handleChange} className="h-8 text-sm w-16 text-center" placeholder="A" />
-                </div>
+              <div className="flex items-center gap-2.5">
+                <Input
+                  name="year"
+                  value={formData.year}
+                  onChange={handleChange}
+                  className="h-10 text-sm rounded-xl"
+                  placeholder="Year"
+                />
+                <Input
+                  name="division"
+                  value={formData.division}
+                  onChange={handleChange}
+                  className="h-10 text-sm rounded-xl"
+                  placeholder="Div"
+                />
               </div>
             ) : (
-              <p className="font-semibold text-[var(--color-text)]">{studentData.year} Year / Division {studentData.division}</p>
+              <p className="text-base font-semibold text-[var(--sp-ink)]">
+                {formData.year} Year / Division {formData.division}
+              </p>
             )}
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </section>
+    </div>
   )
 }

@@ -1,15 +1,25 @@
 "use client"
 
 import React, { useState, useEffect, useRef } from "react"
-import { Bell, CheckCheck } from "lucide-react"
+import {
+  AlertCircle,
+  Bell,
+  CheckCheck,
+  CheckCircle2,
+  ChevronRight,
+  FileText,
+  XCircle,
+} from "lucide-react"
+import Link from "next/link"
 import { getNotifications, getUnreadNotificationCount, markNotificationAsRead, markAllNotificationsAsRead } from "@/app/actions/notifications"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 
 type Notification = {
   id: string
   type: string
   title: string
   message: string
+  gate_pass_id?: string | null
   is_read: boolean
   created_at: string
 }
@@ -21,15 +31,16 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
   const [isLoading, setIsLoading] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
+  const pathname = usePathname()
 
   useEffect(() => {
-    // Poll for unread count every 30 seconds
+    // Gentle fallback poll (realtime sync already refreshes student notifications)
     const interval = setInterval(async () => {
       const res = await getUnreadNotificationCount()
       if (res.success) {
         setUnreadCount(res.count)
       }
-    }, 30000)
+    }, 120000)
     return () => clearInterval(interval)
   }, [])
 
@@ -74,15 +85,33 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
       handleMarkAsRead(notification.id)
     }
     setIsOpen(false)
-    
-    // Route based on type
+
+    // Route directly to the specific gate pass when gate_pass_id is present
+    if (notification.gate_pass_id) {
+      if (pathname?.startsWith('/tg')) {
+        router.push(`/tg/requests/${notification.gate_pass_id}`)
+        return
+      }
+      if (pathname?.startsWith('/hod')) {
+        router.push(`/hod/requests/${notification.gate_pass_id}`)
+        return
+      }
+      if (pathname?.startsWith('/guard')) {
+        router.push('/guard/history')
+        return
+      }
+      router.push(`/student/passes/${notification.gate_pass_id}`)
+      return
+    }
+
+    // Fallback route based on type when no gate_pass_id
     if (['new_student_request'].includes(notification.type)) {
       router.push('/tg/students')
     } else if (['account_under_review', 'account_approved', 'account_declined', 'account_blocked', 'account_unblocked'].includes(notification.type)) {
       router.push('/student/dashboard')
     } else if (['new_request'].includes(notification.type)) {
       router.push('/tg/requests')
-    } else if (['approved', 'declined'].includes(notification.type)) {
+    } else if (['approved', 'declined', 'hod_approved', 'hod_rejected', 'tg_approved', 'tg_rejected'].includes(notification.type)) {
       router.push('/student/passes')
     }
   }
@@ -104,72 +133,131 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
     <div className="relative" ref={dropdownRef}>
       <button 
         onClick={toggleDropdown}
-        className="relative p-2 text-[var(--color-secondary)] hover:text-[var(--color-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-portal)] focus:border-transparent rounded-full"
+        aria-label="Notifications"
+        className="relative inline-flex items-center justify-center w-9 h-9 rounded-full text-[var(--color-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-background)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-portal)] cursor-pointer"
       >
-        <Bell className="w-6 h-6" />
+        <Bell className="w-[18px] h-[18px]" strokeWidth={1.6} />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 inline-flex items-center justify-center min-w-[1.125rem] h-4.5 px-1 text-[0.65rem] font-bold text-white bg-red-500 rounded-full shadow-sm">
+          <span className="absolute top-0.5 right-0.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 text-[10px] font-semibold leading-none text-white bg-[var(--color-portal)] rounded-full ring-2 ring-[var(--color-surface)] tabular-nums">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg shadow-xl z-50 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)]">
-            <h3 className="font-semibold text-[var(--color-text)]">Notifications</h3>
+        <div className="sp-enter absolute right-0 mt-2.5 w-[340px] max-w-[90vw] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-[0_18px_44px_rgba(0,0,0,0.14)] z-50 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--color-border)]">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-[var(--color-text)]">Notifications</h3>
+              {unreadCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--sp-purple-soft,rgba(137,66,254,0.12))] text-[var(--color-portal)] text-[11px] font-semibold tabular-nums">
+                  {unreadCount} new
+                </span>
+              )}
+            </div>
             {unreadCount > 0 && (
-              <button 
+              <button
                 onClick={handleMarkAllAsRead}
-                className="text-xs font-medium text-[var(--color-portal)] hover:underline flex items-center gap-1"
+                className="text-xs font-medium text-[var(--color-portal)] hover:opacity-80 flex items-center gap-1 cursor-pointer transition-opacity"
               >
-                <CheckCheck className="w-3 h-3" /> Mark all read
+                <CheckCheck className="w-3.5 h-3.5" strokeWidth={1.9} />
+                Mark read
               </button>
             )}
           </div>
-          
-          <div className="max-h-96 overflow-y-auto">
+
+          <div className="max-h-80 overflow-y-auto p-2 space-y-1">
             {isLoading ? (
-              <div className="flex justify-center p-6 text-[var(--color-secondary)]">
-                <span className="animate-pulse">Loading...</span>
+              <div className="flex justify-center py-8 text-xs text-[var(--color-secondary)]">
+                Loading notifications...
               </div>
             ) : notifications.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-8 text-center">
-                <Bell className="w-8 h-8 text-[var(--color-secondary)] opacity-40 mb-2" />
-                <p className="text-sm text-[var(--color-secondary)]">No notifications yet</p>
+              <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
+                <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[var(--color-background)] text-[var(--color-secondary)] mb-2">
+                  <Bell className="w-5 h-5" strokeWidth={1.6} />
+                </span>
+                <p className="text-sm font-medium text-[var(--color-text)]">All caught up</p>
+                <p className="text-xs text-[var(--color-secondary)] mt-0.5">No notifications yet.</p>
               </div>
             ) : (
-              <div className="divide-y divide-[var(--color-border)]">
-                {notifications.map(notif => (
-                  <div 
-                    key={notif.id} 
-                    className={`p-4 hover:bg-[var(--color-portal-light)] transition-colors cursor-pointer ${!notif.is_read ? 'bg-amber-500/5' : ''}`}
+              notifications.slice(0, 6).map((notif) => {
+                const isApprovedNotif =
+                  notif.type === "approved" ||
+                  notif.type === "account_approved" ||
+                  notif.type === "hod_approved" ||
+                  notif.type === "tg_approved"
+                const isRejectedNotif =
+                  notif.type === "declined" ||
+                  notif.type === "account_declined" ||
+                  notif.type === "hod_rejected" ||
+                  notif.type === "tg_rejected"
+                const iconEl = isApprovedNotif ? (
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--sp-purple-soft,rgba(137,66,254,0.12))] text-[var(--color-portal)] shrink-0">
+                      <CheckCircle2 className="w-4 h-4" strokeWidth={1.85} />
+                    </span>
+                  ) : isRejectedNotif ? (
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 shrink-0">
+                      <XCircle className="w-4 h-4" strokeWidth={1.85} />
+                    </span>
+                  ) : notif.type === "new_request" || notif.type === "new_student_request" ? (
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--color-background)] text-[var(--color-text)] shrink-0">
+                      <FileText className="w-4 h-4" strokeWidth={1.75} />
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                      <AlertCircle className="w-4 h-4" strokeWidth={1.75} />
+                    </span>
+                  )
+
+                return (
+                  <button
+                    key={notif.id}
+                    type="button"
                     onClick={() => handleNotificationClick(notif)}
+                    className={`sp-table-row w-full text-left flex items-start gap-3 p-3 rounded-xl transition-colors cursor-pointer group ${
+                      !notif.is_read
+                        ? "bg-[var(--sp-purple-soft,rgba(137,66,254,0.08))]"
+                        : ""
+                    }`}
                   >
-                    <div className="flex gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-start mb-1">
-                          <p className={`text-sm font-semibold truncate ${!notif.is_read ? 'text-[var(--color-text)]' : 'text-[var(--color-secondary)]'}`}>
-                            {notif.title}
-                          </p>
-                          <span className="text-[10px] text-[var(--color-secondary)] whitespace-nowrap ml-2">
-                            {formatRelativeTime(notif.created_at)}
-                          </span>
-                        </div>
-                        <p className={`text-xs ${!notif.is_read ? 'text-[var(--color-text)] opacity-90' : 'text-[var(--color-secondary)]'} line-clamp-2`}>
-                          {notif.message}
+                    {iconEl}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className={`text-xs truncate ${
+                            !notif.is_read
+                              ? "font-semibold text-[var(--color-text)]"
+                              : "font-medium text-[var(--color-text)]/85"
+                          }`}
+                        >
+                          {notif.title}
                         </p>
+                        <span className="text-[10px] font-mono text-[var(--color-secondary)] whitespace-nowrap tabular-nums">
+                          {formatRelativeTime(notif.created_at)}
+                        </span>
                       </div>
-                      {!notif.is_read && (
-                        <div className="flex-shrink-0 self-center">
-                          <div className="w-2 h-2 bg-[var(--color-portal)] rounded-full"></div>
-                        </div>
-                      )}
+                      <p className="text-xs text-[var(--color-secondary)] line-clamp-2 mt-0.5 leading-snug">
+                        {notif.message}
+                      </p>
                     </div>
-                  </div>
-                ))}
-              </div>
+                    {!notif.is_read && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-portal)] shrink-0 mt-1.5" />
+                    )}
+                  </button>
+                )
+              })
             )}
+          </div>
+
+          <div className="p-2 border-t border-[var(--color-border)] bg-[var(--color-background)]/40">
+            <Link
+              href="/student/notifications"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center justify-center gap-1 h-8 rounded-xl text-xs font-medium text-[var(--color-text)] hover:text-[var(--color-portal)] hover:bg-[var(--color-surface)] transition-colors"
+            >
+              <span>View all notifications</span>
+              <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.85} />
+            </Link>
           </div>
         </div>
       )}

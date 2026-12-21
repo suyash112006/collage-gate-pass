@@ -10,12 +10,11 @@ export default async function StudentProfilePage() {
   const { data: authData, error: authError } = await getAuthUser()
 
   if (authError || !authData.user) {
-    redirect('/student/login')
+    redirect("/student/login")
   }
 
-  // Fetch student profile & related profiles data
   const { data: studentData, error: studentError } = await supabase
-    .from('students')
+    .from("students")
     .select(`
       student_id,
       roll_no,
@@ -28,13 +27,16 @@ export default async function StudentProfilePage() {
         phone
       )
     `)
-    .eq('user_id', authData.user.id)
+    .eq("user_id", authData.user.id)
     .single()
 
   if (studentError || !studentData) {
     return (
       <DashboardLayout userRole="STUDENT">
-        <ErrorState title="Profile Error" message="Student profile not found. Please contact administration." />
+        <ErrorState
+          title="Profile error"
+          message="Student profile not found. Please contact administration."
+        />
       </DashboardLayout>
     )
   }
@@ -49,17 +51,18 @@ export default async function StudentProfilePage() {
 
   return (
     <DashboardLayout userRole="STUDENT">
-      <div className="space-y-6 max-w-4xl mx-auto">
-        {/* Header */}
+      <div className="space-y-4 w-full">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">My Profile</h1>
-          <p className="text-xs text-[var(--color-secondary)] mt-0.5">
-            View and verify your personal student profile information.
+          <h1 className="text-[1.625rem] sm:text-[1.875rem] font-semibold tracking-tight text-[var(--sp-ink)] leading-tight">
+            Profile
+          </h1>
+          <p className="text-sm text-[var(--sp-ink-secondary)] mt-0.5">
+            Review and update your personal and academic student details
           </p>
         </div>
 
-        <StudentProfileClient 
-          studentData={studentData} 
+        <StudentProfileClient
+          studentData={studentData}
           studentName={studentName}
           studentEmail={studentEmail}
           studentPhone={studentPhone}

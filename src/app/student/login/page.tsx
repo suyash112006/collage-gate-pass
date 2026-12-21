@@ -163,30 +163,34 @@ export default function StudentLoginPage() {
               id="remember-me"
               name="remember-me"
               type="checkbox"
-              className="h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
+              className="h-4 w-4 rounded border-[var(--sp-hairline-strong)] accent-[var(--sp-purple)]"
               disabled={isLoading}
             />
-            <label htmlFor="remember-me" className="ml-2 block text-sm text-[var(--color-text)]">
+            <label htmlFor="remember-me" className="ml-2 block text-sm text-[var(--sp-ink)]">
               Remember me
             </label>
           </div>
 
           <div className="text-sm">
-            <a href="/student/forgot-password" className="font-medium text-[var(--color-primary)] hover:text-[var(--color-primary-dark)]">
+            <a href="/student/forgot-password" className="font-medium text-[var(--sp-purple)] hover:text-[var(--sp-purple-deep)]">
               Forgot your password?
             </a>
           </div>
         </div>
 
         <div>
-          <Button type="submit" className="w-full" isLoading={isLoading}>
+          <Button
+            type="submit"
+            className="w-full h-11 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white font-medium"
+            isLoading={isLoading}
+          >
             Sign in
           </Button>
         </div>
         
         <div className="mt-6 text-center text-sm">
-          <span className="text-[var(--color-secondary)]">Don&apos;t have an account? </span>
-          <a href="/student/signup" className="font-medium text-[var(--color-primary)] hover:text-[var(--color-primary-dark)]">
+          <span className="text-[var(--sp-ink-secondary)]">Don&apos;t have an account? </span>
+          <a href="/student/signup" className="font-medium text-[var(--sp-purple)] hover:text-[var(--sp-purple-deep)]">
             Create an account
           </a>
         </div>

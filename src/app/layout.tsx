@@ -9,7 +9,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Smart College Gate Pass",
+  title: "Guardian | Smart College Gate Pass",
   description: "College gate-pass management for students and teacher guardians.",
 };
 

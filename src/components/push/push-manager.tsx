@@ -106,10 +106,14 @@ export function PushManager() {
           Disable Push
         </Button>
       ) : (
-        <Button variant="primary" size="sm" onClick={subscribeButtonOnClick} className="w-full sm:w-auto bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)]">
-          <Bell className="mr-2 h-4 w-4" />
+        <button
+          type="button"
+          onClick={subscribeButtonOnClick}
+          className="sp-press w-full sm:w-auto inline-flex items-center justify-center gap-2 h-9 px-4 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer"
+        >
+          <Bell className="w-3.5 h-3.5" />
           Enable Push
-        </Button>
+        </button>
       )}
     </div>
   )

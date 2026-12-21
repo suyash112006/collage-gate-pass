@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-export async function login(formData: FormData, expectedRole?: 'student' | 'tg') {
+export async function login(formData: FormData, expectedRole?: 'student' | 'tg' | 'hod' | 'guard') {
   const emailInput = formData.get('email') as string
   const password = formData.get('password') as string
 
@@ -311,4 +311,98 @@ export async function fetchAvailableTGs() {
   }
 
   return { data }
+}
+
+export async function hodSignUp(formData: FormData) {
+  const fullName = formData.get('fullName') as string
+  const hodId = formData.get('hodId') as string
+  const department = formData.get('department') as string
+  const emailInput = formData.get('email') as string
+  const password = formData.get('password') as string
+  const phone = (formData.get('phone') as string) || null
+
+  if (!fullName || !hodId || !department || !emailInput || !password) {
+    return { error: 'All fields are required' }
+  }
+
+  const email = emailInput.trim().toLowerCase()
+  const supabase = await createClient()
+
+  const { data: authData, error: authError } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName, role: 'hod' } },
+  })
+
+  if (authError) return { error: authError.message }
+  if (!authData.user) return { error: 'Failed to create HOD account.' }
+
+  const adminClient = createAdminClient()
+  const { error: profileError } = await adminClient.from('profiles').insert({
+    id: authData.user.id,
+    role: 'hod',
+    full_name: fullName,
+    email,
+    phone,
+  })
+  if (profileError) return { error: 'Failed to create HOD profile.' }
+
+  const { error: hodError } = await adminClient.from('hods').insert({
+    user_id: authData.user.id,
+    hod_id: hodId,
+    department,
+    created_at: new Date().toISOString(),
+  })
+  if (hodError) return { error: 'Failed to complete HOD registration.' }
+
+  await supabase.auth.signOut()
+  return { success: true }
+}
+
+export async function guardSignUp(formData: FormData) {
+  const fullName = formData.get('fullName') as string
+  const guardId = formData.get('guardId') as string
+  const gateName = (formData.get('gateName') as string) || 'Main Campus Gate'
+  const shift = (formData.get('shift') as string) || 'Day Shift (07:00 - 19:00)'
+  const emailInput = formData.get('email') as string
+  const password = formData.get('password') as string
+  const phone = (formData.get('phone') as string) || null
+
+  if (!fullName || !guardId || !emailInput || !password) {
+    return { error: 'All fields are required' }
+  }
+
+  const email = emailInput.trim().toLowerCase()
+  const supabase = await createClient()
+
+  const { data: authData, error: authError } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName, role: 'guard' } },
+  })
+
+  if (authError) return { error: authError.message }
+  if (!authData.user) return { error: 'Failed to create Guard account.' }
+
+  const adminClient = createAdminClient()
+  const { error: profileError } = await adminClient.from('profiles').insert({
+    id: authData.user.id,
+    role: 'guard',
+    full_name: fullName,
+    email,
+    phone,
+  })
+  if (profileError) return { error: 'Failed to create Guard profile.' }
+
+  const { error: guardError } = await adminClient.from('guards').insert({
+    user_id: authData.user.id,
+    guard_id: guardId,
+    gate_name: gateName,
+    shift,
+    created_at: new Date().toISOString(),
+  })
+  if (guardError) return { error: 'Failed to complete Guard registration.' }
+
+  await supabase.auth.signOut()
+  return { success: true }
 }

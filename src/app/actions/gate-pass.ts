@@ -2,6 +2,96 @@
 
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { revalidatePath } from 'next/cache'
+
+const REJECTED_QUOTA_STATUSES = new Set(['declined', 'TG_REJECTED', 'HOD_REJECTED'])
+
+function formatLocalYmd(year: number, monthIndex: number, day: number) {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+async function computeStudentPassQuota(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  studentId: string,
+  tgId: string
+) {
+  const [{ data: tgLimits }, { data: existingPasses }] = await Promise.all([
+    supabase
+      .from('tgs')
+      .select('monthly_pass_limit, semester_pass_limit')
+      .eq('id', tgId)
+      .single(),
+    supabase
+      .from('gate_passes')
+      .select('id, status, pass_date, created_at')
+      .eq('student_id', studentId),
+  ])
+
+  const monthlyLimit =
+    typeof tgLimits?.monthly_pass_limit === 'number' ? tgLimits.monthly_pass_limit : 5
+  const semesterLimit =
+    typeof tgLimits?.semester_pass_limit === 'number' ? tgLimits.semester_pass_limit : 20
+
+  const now = new Date()
+  const monthStart = formatLocalYmd(now.getFullYear(), now.getMonth(), 1)
+  const nextMonthStart = formatLocalYmd(
+    now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear(),
+    (now.getMonth() + 1) % 12,
+    1
+  )
+
+  const semesterStartMonth = now.getMonth() < 6 ? 0 : 6
+  const semesterStart = formatLocalYmd(now.getFullYear(), semesterStartMonth, 1)
+  const nextSemesterStart = formatLocalYmd(
+    semesterStartMonth === 6 ? now.getFullYear() + 1 : now.getFullYear(),
+    semesterStartMonth === 6 ? 0 : 6,
+    1
+  )
+
+  const activePasses = ((existingPasses || []) as Array<{
+    status: string
+    pass_date?: string
+    created_at?: string
+  }>).filter((p) => !REJECTED_QUOTA_STATUSES.has(p.status))
+
+  const monthlyUsed = activePasses.filter((p) => {
+    const d = (p.pass_date || (p.created_at || '').slice(0, 10)).slice(0, 10)
+    return d >= monthStart && d < nextMonthStart
+  }).length
+
+  const semesterUsed = activePasses.filter((p) => {
+    const d = (p.pass_date || (p.created_at || '').slice(0, 10)).slice(0, 10)
+    return d >= semesterStart && d < nextSemesterStart
+  }).length
+
+  return {
+    monthlyUsed,
+    monthlyLimit,
+    semesterUsed,
+    semesterLimit,
+  }
+}
+
+export async function getMyPassQuota() {
+  const supabase = await createClient()
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) {
+    return { error: 'Unauthorized' as const }
+  }
+
+  const { data: studentData } = await supabase
+    .from('students')
+    .select('id, tg_id')
+    .eq('user_id', authData.user.id)
+    .single()
+
+  if (!studentData?.tg_id) {
+    return { error: 'No TG assigned' as const }
+  }
+
+  const quota = await computeStudentPassQuota(supabase, studentData.id, studentData.tg_id)
+  return { success: true as const, data: quota }
+}
 
 export async function createGatePass(formData: FormData) {
   const reason = formData.get('reason') as string
@@ -72,6 +162,22 @@ export async function createGatePass(formData: FormData) {
     return { error: 'No Teacher Guardian is assigned to your account yet. Please contact your college administration.' }
   }
 
+  // 6b. Enforce TG's per-month and per-semester student pass limits
+  const { monthlyUsed, monthlyLimit, semesterUsed, semesterLimit } =
+    await computeStudentPassQuota(supabase, studentData.id, studentData.tg_id)
+
+  if (monthlyLimit > 0 && monthlyUsed >= monthlyLimit) {
+    return {
+      error: `Monthly gate pass limit reached (${monthlyUsed}/${monthlyLimit} used this month). Contact your Teacher Guardian.`,
+    }
+  }
+
+  if (semesterLimit > 0 && semesterUsed >= semesterLimit) {
+    return {
+      error: `Semester gate pass limit reached (${semesterUsed}/${semesterLimit} used this semester). Contact your Teacher Guardian.`,
+    }
+  }
+
   // 7. Insert the gate pass securely using authenticated client (auth.uid() is respected)
   const { error: insertError } = await supabase.from('gate_passes').insert({
     student_id: studentData.id,
@@ -83,7 +189,7 @@ export async function createGatePass(formData: FormData) {
     return_date: returnDate,
     expected_return_time: expectedReturnTime,
     additional_info: additionalInfo ? additionalInfo.trim() : null,
-    status: 'pending' // Explicitly hardcoded to pending
+    status: process.env.NEXT_PUBLIC_USE_LOCAL_DB === 'true' ? 'PENDING_TG' : 'pending'
     // tg_remark is omitted, preserving NULL as required
   })
 
@@ -113,6 +219,12 @@ export async function createGatePass(formData: FormData) {
     console.error('Failed to send push notification:', err)
   }
 
+  revalidatePath('/tg/dashboard')
+  revalidatePath('/tg/pending')
+  revalidatePath('/tg/requests')
+  revalidatePath('/student/dashboard')
+  revalidatePath('/student/passes')
+
   return { success: true }
 }
 
@@ -124,25 +236,20 @@ export async function getStudentGatePasses() {
     return { error: 'Unauthorized' }
   }
 
-  const { data: profileData, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .single()
+  const [profileRes, studentRes] = await Promise.all([
+    supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+    supabase.from('students').select('id').eq('user_id', authData.user.id).single(),
+  ])
 
-  if (profileError || !profileData || profileData.role !== 'student') {
+  if (profileRes.error || !profileRes.data || profileRes.data.role !== 'student') {
     return { error: 'Unauthorized: Only students can view their passes.' }
   }
 
-  const { data: studentData, error: studentError } = await supabase
-    .from('students')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
-
-  if (studentError || !studentData) {
+  if (studentRes.error || !studentRes.data) {
     return { error: 'Student profile not found.' }
   }
+
+  const studentData = studentRes.data
 
   // Fetch gate passes using the resolved student_id
   const { data: passes, error: passesError } = await supabase
@@ -229,7 +336,7 @@ export async function getTgPendingRequests() {
       )
     `)
     .eq('tg_id', tgData.id)
-    .eq('status', 'pending')
+    .in('status', ['pending', 'PENDING_TG'])
     .order('created_at', { ascending: false })
 
   if (passesError) {
@@ -249,68 +356,101 @@ export async function getTgDashboardStats() {
   }
 
   // Authoritatively lookup TG ID
-  const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
+  const [{ data: tgData, error: tgError }, { data: profileData }] = await Promise.all([
+    supabase
+      .from('tgs')
+      .select('id, teacher_id, department')
+      .eq('user_id', authData.user.id)
+      .single(),
+    supabase
+      .from('profiles')
+      .select('full_name, email')
+      .eq('id', authData.user.id)
+      .single(),
+  ])
 
   if (tgError || !tgData) {
     return { error: 'Teacher Guardian profile not found.' }
   }
 
   const tgId = tgData.id
+  const todayIso = new Date().toISOString().slice(0, 10)
 
-  // Date for 'This Month' logic
-  const startOfMonth = new Date()
-  startOfMonth.setDate(1)
-  startOfMonth.setHours(0, 0, 0, 0)
-  const startOfMonthStr = startOfMonth.toISOString()
+  const { data: allPasses, error: statsError } = await supabase
+    .from('gate_passes')
+    .select(`
+      id,
+      reason,
+      destination,
+      pass_date,
+      return_date,
+      leaving_time,
+      expected_return_time,
+      status,
+      created_at,
+      students (
+        student_id,
+        roll_no,
+        department,
+        profiles ( full_name )
+      )
+    `)
+    .eq('tg_id', tgId)
+    .order('created_at', { ascending: false })
 
-  // Execute queries in parallel
-  const [
-    { count: pendingCount },
-    { count: approvedCount },
-    { count: declinedCount },
-    { count: totalCount },
-    { data: recentPending }
-  ] = await Promise.all([
-    supabase.from('gate_passes').select('*', { count: 'exact', head: true }).eq('tg_id', tgId).eq('status', 'pending'),
-    supabase.from('gate_passes').select('*', { count: 'exact', head: true }).eq('tg_id', tgId).eq('status', 'approved').gte('created_at', startOfMonthStr),
-    supabase.from('gate_passes').select('*', { count: 'exact', head: true }).eq('tg_id', tgId).eq('status', 'declined').gte('created_at', startOfMonthStr),
-    supabase.from('gate_passes').select('*', { count: 'exact', head: true }).eq('tg_id', tgId),
-    supabase.from('gate_passes')
-      .select(`
-        id,
-        reason,
-        destination,
-        pass_date,
-        return_date,
-        leaving_time,
-        expected_return_time,
-        status,
-        created_at,
-        students (
-          student_id,
-          roll_no,
-          profiles ( full_name )
-        )
-      `)
-      .eq('tg_id', tgId)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
-      .limit(5)
+  if (statsError) {
+    console.error('Failed to fetch TG dashboard stats:', statsError)
+    return { error: 'Failed to load TG dashboard statistics.' }
+  }
+
+  const list = (allPasses || []) as Array<{
+    status: string
+    pass_date?: string
+    created_at?: string
+    [key: string]: unknown
+  }>
+  const pendingStatuses = new Set(['pending', 'PENDING_TG'])
+  const approvedStatuses = new Set([
+    'approved',
+    'TG_APPROVED',
+    'PENDING_HOD',
+    'HOD_APPROVED',
+    'QR_GENERATED',
+    'ENTRY_APPROVED',
+    'OUTSIDE_CAMPUS',
+    'RETURN_APPROVED',
+    'COMPLETED',
   ])
+  const rejectedStatuses = new Set(['declined', 'TG_REJECTED', 'HOD_REJECTED'])
+
+  const pendingList = list.filter((p) => pendingStatuses.has(p.status))
+  const approvedList = list.filter((p) => approvedStatuses.has(p.status))
+  const declinedList = list.filter((p) => rejectedStatuses.has(p.status))
+  const todayList = list.filter(
+    (p) => p.pass_date === todayIso || (p.created_at || '').startsWith(todayIso)
+  )
 
   return {
     success: true,
     data: {
-      pending_count: pendingCount || 0,
-      approved_this_month: approvedCount || 0,
-      declined_this_month: declinedCount || 0,
-      total_requests: totalCount || 0,
-      recent_pending: recentPending || []
-    }
+      tg: {
+        fullName: profileData?.full_name || 'Teacher Guardian',
+        firstName: (profileData?.full_name || 'TG').split(' ')[0],
+        email: profileData?.email || authData.user.email || '',
+        teacherId: (tgData as { teacher_id?: string }).teacher_id || 'TG-01',
+        department: (tgData as { department?: string }).department || 'Department',
+      },
+      pending_count: pendingList.length,
+      approved_count: approvedList.length,
+      approved_this_month: approvedList.length,
+      declined_count: declinedList.length,
+      declined_this_month: declinedList.length,
+      today_count: todayList.length,
+      total_requests: list.length,
+      recent_pending: pendingList.slice(0, 5),
+      recent_all: list.slice(0, 8),
+      all_passes: list,
+    },
   }
 }
 
@@ -470,14 +610,21 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
     return { error: 'Teacher Guardian profile not found.' }
   }
 
-  const sanitizedRemark = status === 'declined' && remark && remark.trim().length > 0 ? remark.trim() : null
+  const sanitizedRemark = remark && remark.trim().length > 0 ? remark.trim() : null
+  const isLocalDb = process.env.NEXT_PUBLIC_USE_LOCAL_DB === 'true'
+  const nextStatus = isLocalDb
+    ? status === 'approved'
+      ? 'PENDING_HOD'
+      : 'TG_REJECTED'
+    : status
 
   // Atomic Update: Enforces that exactly this TG owns it.
   const { data: updateData, error: updateError } = await supabase
     .from('gate_passes')
     .update({ 
-      status: status,
-      tg_remark: sanitizedRemark
+      status: nextStatus,
+      tg_remark: isLocalDb ? sanitizedRemark : (status === 'declined' ? sanitizedRemark : null),
+      ...(isLocalDb ? { tg_reviewed_at: new Date().toISOString() } : {}),
     })
     .eq('id', passId)
     .eq('tg_id', tgData.id)
@@ -508,12 +655,12 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
     return { error: 'An unexpected error occurred while locating the student user account.' }
   }
 
-  const notificationTitle = status === 'approved' ? 'Gate Pass Approved' : 'Gate Pass Declined'
+  const notificationTitle = status === 'approved' ? 'TG Approved — Forwarded to HOD' : 'Gate Pass Rejected by TG'
   let notificationMessage = status === 'approved' 
-    ? 'Your gate pass request has been approved.' 
-    : 'Your gate pass request was declined.'
+    ? 'Your Teacher Guardian approved your gate pass and forwarded it to the HOD for final QR authorization.' 
+    : 'Your gate pass request was declined by your Teacher Guardian.'
     
-  if (status === 'declined' && sanitizedRemark) {
+  if (sanitizedRemark) {
     notificationMessage += ` Remark: ${sanitizedRemark}`
   }
 
@@ -531,6 +678,15 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
     console.error('Failed to send push notification:', err)
   }
 
+  revalidatePath('/tg/dashboard')
+  revalidatePath('/tg/pending')
+  revalidatePath('/tg/requests')
+  revalidatePath(`/tg/requests/${passId}`)
+  revalidatePath('/hod/dashboard')
+  revalidatePath('/hod/pending')
+  revalidatePath('/student/dashboard')
+  revalidatePath('/student/passes')
+
   return { success: true }
 }
 
@@ -542,25 +698,20 @@ export async function getStudentGatePassDetail(id: string) {
     return { error: 'Unauthorized' }
   }
 
-  const { data: profileData, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .single()
+  const [profileRes, studentRes] = await Promise.all([
+    supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+    supabase.from('students').select('id').eq('user_id', authData.user.id).single(),
+  ])
 
-  if (profileError || !profileData || profileData.role !== 'student') {
+  if (profileRes.error || !profileRes.data || profileRes.data.role !== 'student') {
     return { error: 'Unauthorized: Only students can view their passes.' }
   }
 
-  const { data: studentData, error: studentError } = await supabase
-    .from('students')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
-
-  if (studentError || !studentData) {
+  if (studentRes.error || !studentRes.data) {
     return { error: 'Student profile not found.' }
   }
+
+  const studentData = studentRes.data
 
   const { data: pass, error: passError } = await supabase
     .from('gate_passes')
@@ -575,9 +726,18 @@ export async function getStudentGatePassDetail(id: string) {
       additional_info,
       status,
       tg_remark,
+      hod_remark,
+      tg_reviewed_at,
+      hod_reviewed_at,
+      qr_token,
       created_at,
       student_id,
       tgs (
+        profiles (
+          full_name
+        )
+      ),
+      hods (
         profiles (
           full_name
         )

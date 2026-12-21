@@ -1,164 +1,177 @@
 "use client"
 
 import React, { useState } from "react"
-import { AuthLayout } from "@/components/layout/auth-layout"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select } from "@/components/ui/select"
-import { Eye, EyeOff } from "lucide-react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-
+import { ArrowRight, Eye, EyeOff } from "lucide-react"
+import { GuardianLogo } from "@/components/ui/guardian-logo"
+import { StudentSelect } from "@/components/student/student-select"
 import { tgSignUp } from "@/app/actions/auth"
+
+const DEPARTMENTS = [
+  { value: "Computer Science", label: "Computer Science" },
+  { value: "Computer Engineering", label: "Computer Engineering" },
+  { value: "Information Technology", label: "Information Technology" },
+  { value: "Artificial Intelligence & Data Science", label: "AI & Data Science" },
+  { value: "Electronics & Telecommunication", label: "Electronics & Telecom" },
+  { value: "Mechanical Engineering", label: "Mechanical Engineering" },
+  { value: "Civil Engineering", label: "Civil Engineering" },
+]
 
 export default function TgSignupPage() {
   const router = useRouter()
-  const [formData, setFormData] = useState({
-    name: "", teacherId: "", department: "", email: "",
-    password: "", confirmPassword: ""
-  })
-  
+  const [name, setName] = useState("")
+  const [teacherId, setTeacherId] = useState("")
+  const [department, setDepartment] = useState("Computer Science")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [errors, setErrors] = useState<Record<string, boolean>>({})
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value })
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    
-    const newErrors: Record<string, boolean> = {}
-    let hasError = false
 
-    Object.keys(formData).forEach((key) => {
-      if (!formData[key as keyof typeof formData]) {
-        newErrors[key] = true
-        hasError = true
-      }
-    })
-
-    if (formData.password.length < 8) {
+    if (!name.trim() || !teacherId.trim() || !department || !email.includes("@")) {
+      setError("Please complete all required fields with a valid email.")
+      return
+    }
+    if (password.length < 8) {
       setError("Password must be at least 8 characters.")
-      newErrors.password = true
-      hasError = true
-    } else if (formData.password !== formData.confirmPassword) {
+      return
+    }
+    if (password !== confirmPassword) {
       setError("Passwords do not match.")
-      newErrors.password = true
-      newErrors.confirmPassword = true
-      hasError = true
-    }
-
-    if (!formData.email.includes("@")) {
-      newErrors.email = true
-      hasError = true
-    }
-
-    setErrors(newErrors)
-    if (hasError) {
-      if (!error) setError("Please correct the errors below.")
       return
     }
 
     setIsLoading(true)
-    
-    // Real Supabase Auth call
-    const formDataObj = new FormData()
-    formDataObj.append('name', formData.name)
-    formDataObj.append('email', formData.email)
-    formDataObj.append('password', formData.password)
-    formDataObj.append('teacherId', formData.teacherId)
-    formDataObj.append('department', formData.department)
-    
-    const result = await tgSignUp(formDataObj)
-    
+    const fd = new FormData()
+    fd.append("name", name.trim())
+    fd.append("email", email.trim())
+    fd.append("password", password)
+    fd.append("teacherId", teacherId.trim())
+    fd.append("department", department)
+
+    const result = await tgSignUp(fd)
     setIsLoading(false)
-    
+
     if (result.error) {
       setError(result.error)
     } else if (result.success) {
-      router.push('/tg/login')
+      router.push("/tg/login")
     }
   }
 
-
-
   return (
-    <AuthLayout title="TG Registration" subtitle="Register to manage your assigned students">
-      <form className="space-y-4" onSubmit={handleSubmit}>
-        {error && (
-          <div className="rounded-md bg-red-50 p-4 border border-red-200">
-            <h3 className="text-sm font-medium text-red-800">{error}</h3>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Label htmlFor="name" className={errors.name ? "text-[var(--color-declined)]" : ""}>Full Name</Label>
-            <Input id="name" name="name" type="text" value={formData.name} onChange={handleChange} error={errors.name} disabled={isLoading} />
-          </div>
-          
-          <div>
-            <Label htmlFor="teacherId" className={errors.teacherId ? "text-[var(--color-declined)]" : ""}>Teacher ID</Label>
-            <Input id="teacherId" name="teacherId" type="text" value={formData.teacherId} onChange={handleChange} error={errors.teacherId} disabled={isLoading} />
+    <div className="min-h-screen portal-student bg-[var(--sp-gray)] text-[var(--sp-ink)] flex items-center justify-center p-4">
+      <div className="w-full max-w-md sp-card p-7 sm:p-8 space-y-6 sp-enter">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="inline-flex items-center sp-pill-surface px-3.5 py-1.5">
+            <GuardianLogo />
           </div>
           <div>
-            <Label htmlFor="department" className={errors.department ? "text-[var(--color-declined)]" : ""}>Department</Label>
-            <Select id="department" name="department" value={formData.department} onChange={handleChange} error={errors.department} disabled={isLoading}>
-              <option value="">Select Department</option>
-              <option value="Computer Engineering">Computer Engineering</option>
-              <option value="Information Technology">Information Technology</option>
-              <option value="Artificial Intelligence & Data Science">Artificial Intelligence & Data Science</option>
-              <option value="Electronics & Telecommunication">Electronics & Telecommunication</option>
-              <option value="Mechanical Engineering">Mechanical Engineering</option>
-              <option value="Civil Engineering">Civil Engineering</option>
-              <option value="Other">Other</option>
-            </Select>
+            <h1 className="text-2xl font-bold tracking-tight">Create TG Account</h1>
+            <p className="text-xs text-[var(--sp-ink-secondary)] mt-1">
+              Register as Teacher Guardian to review student passes
+            </p>
           </div>
+        </div>
 
-          <div className="sm:col-span-2">
-            <Label htmlFor="email" className={errors.email ? "text-[var(--color-declined)]" : ""}>Staff Email Address</Label>
-            <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} error={errors.email} disabled={isLoading} />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          {error && (
+            <div className="rounded-2xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-400">
+              {error}
+            </div>
+          )}
 
-          <div>
-            <Label htmlFor="password" className={errors.password ? "text-[var(--color-declined)]" : ""}>Password</Label>
-            <Input 
-              id="password" name="password" type={showPassword ? "text" : "password"} 
-              value={formData.password} onChange={handleChange} error={errors.password} disabled={isLoading} 
-              rightElement={
-                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="text-gray-400 hover:text-gray-600 focus:outline-none" disabled={isLoading}>
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              }
+          <input
+            type="text"
+            required
+            placeholder="Full Name (e.g. Prof. Meera Kulkarni)"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isLoading}
+            className="w-full h-11 px-4 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] focus:outline-none focus:border-[var(--sp-purple)]"
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="Teacher ID (e.g. TG-102)"
+              value={teacherId}
+              onChange={(e) => setTeacherId(e.target.value)}
+              disabled={isLoading}
+              className="w-full h-11 px-4 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] focus:outline-none focus:border-[var(--sp-purple)]"
+            />
+            <StudentSelect
+              value={department}
+              onChange={setDepartment}
+              options={DEPARTMENTS}
+              disabled={isLoading}
             />
           </div>
-          <div>
-            <Label htmlFor="confirmPassword" className={errors.confirmPassword ? "text-[var(--color-declined)]" : ""}>Confirm Password</Label>
-            <Input 
-              id="confirmPassword" name="confirmPassword" type={showPassword ? "text" : "password"} 
-              value={formData.confirmPassword} onChange={handleChange} error={errors.confirmPassword} disabled={isLoading} 
-              rightElement={
-                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="text-gray-400 hover:text-gray-600 focus:outline-none" disabled={isLoading}>
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              }
-            />
-          </div>
-        </div>
 
-        <div className="pt-4">
-          <Button type="submit" className="w-full" isLoading={isLoading}>Create Account</Button>
+          <input
+            type="email"
+            required
+            placeholder="Official Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={isLoading}
+            className="w-full h-11 px-4 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] focus:outline-none focus:border-[var(--sp-purple)]"
+          />
+
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              placeholder="Password (min 8 chars)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={isLoading}
+              className="w-full h-11 pl-4 pr-11 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] focus:outline-none focus:border-[var(--sp-purple)]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((s) => !s)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sp-ink-secondary)] hover:text-[var(--sp-ink)] cursor-pointer"
+              aria-label="Toggle password visibility"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <input
+            type={showPassword ? "text" : "password"}
+            required
+            placeholder="Confirm Password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            disabled={isLoading}
+            className="w-full h-11 px-4 rounded-2xl bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] focus:outline-none focus:border-[var(--sp-purple)]"
+          />
+
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="sp-press w-full h-11 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <span>{isLoading ? "Creating account..." : "Create TG Account"}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </form>
+
+        <div className="text-center text-xs text-[var(--sp-ink-secondary)]">
+          Already registered?{" "}
+          <Link href="/tg/login" className="font-semibold text-[var(--sp-purple)] hover:underline">
+            Sign in
+          </Link>
         </div>
-        <div className="text-sm text-center pt-2">
-          <a href="/tg/login" className="font-medium text-[var(--color-primary)] hover:text-[var(--color-primary-dark)]">
-            Already registered? Sign in
-          </a>
-        </div>
-      </form>
-    </AuthLayout>
+      </div>
+    </div>
   )
 }

@@ -1,24 +1,31 @@
 import React from "react"
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
+import { createClient, getAuthUser, getCurrentProfile } from "@/lib/supabase/server"
 import { DashboardShell } from "./dashboard-shell"
 
-export async function DashboardLayout({ children, userRole }: { children: React.ReactNode; userRole: "STUDENT" | "TG" }) {
+import type { PortalRole } from "@/lib/gate-pass-status"
+
+export async function DashboardLayout({ children, userRole }: { children: React.ReactNode; userRole: PortalRole }) {
   let unreadCount = 0
-  let userName = userRole === "STUDENT" ? "Student" : "Teacher Guardian"
+  let userName =
+    userRole === "STUDENT"
+      ? "Student"
+      : userRole === "TG"
+      ? "Teacher Guardian"
+      : userRole === "HOD"
+      ? "Head of Department"
+      : "Gate Guard"
+  let userEmail: string | undefined = undefined
   
   try {
     const supabase = await createClient()
     const { data: authData } = await getAuthUser()
     
     if (authData?.user) {
-      // Safely run independent DB queries in parallel using the authenticated user
-      const [profileResult, notifResult] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('full_name')
-          .eq('id', authData.user.id)
-          .single(),
+      userEmail = authData.user.email
+      // Run cached profile lookup and unread count in parallel
+      const [profile, notifResult] = await Promise.all([
+        getCurrentProfile(),
         supabase
           .from('notifications')
           .select('id', { count: 'exact', head: true })
@@ -26,8 +33,11 @@ export async function DashboardLayout({ children, userRole }: { children: React.
           .eq('is_read', false)
       ])
 
-      if (profileResult.data?.full_name) {
-        userName = profileResult.data.full_name
+      if (profile?.full_name) {
+        userName = profile.full_name
+      }
+      if (profile?.email) {
+        userEmail = profile.email
       }
       
       if (notifResult.count !== null && notifResult.count !== undefined) {
@@ -45,7 +55,7 @@ export async function DashboardLayout({ children, userRole }: { children: React.
   }
 
   return (
-    <DashboardShell userRole={userRole} unreadCount={unreadCount} userName={userName}>
+    <DashboardShell userRole={userRole} unreadCount={unreadCount} userName={userName} userEmail={userEmail}>
       {children}
     </DashboardShell>
   )

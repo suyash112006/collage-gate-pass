@@ -1,15 +1,14 @@
 "use client"
 
 import React, { useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Eye, EyeOff } from "lucide-react"
 import { AuthLayout } from "@/components/layout/auth-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Eye, EyeOff } from "lucide-react"
-
 import { login } from "@/app/actions/auth"
-
-import { useRouter } from "next/navigation"
 
 export default function TgLoginPage() {
   const router = useRouter()
@@ -19,36 +18,21 @@ export default function TgLoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [roleMismatch, setRoleMismatch] = useState(false)
-  
-  const [emailError, setEmailError] = useState(false)
-  const [passwordError, setPasswordError] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    setEmailError(false)
-    setPasswordError(false)
-
-    let hasError = false
-    if (!email || !email.includes("@")) {
-      setEmailError(true)
-      hasError = true
+    if (!email || !email.includes("@") || !password) {
+      setError("Valid email and password are required.")
+      return
     }
-    if (!password) {
-      setPasswordError(true)
-      hasError = true
-    }
-
-    if (hasError) return
 
     setIsLoading(true)
-    
-    const formData = new FormData()
-    formData.append('email', email)
-    formData.append('password', password)
-    
-    const result = await login(formData, 'tg')
-    
+    const fd = new FormData()
+    fd.append("email", email)
+    fd.append("password", password)
+
+    const result = await login(fd, "tg")
     if (result.error) {
       setIsLoading(false)
       setError(result.error)
@@ -56,139 +40,101 @@ export default function TgLoginPage() {
       setIsLoading(false)
       setRoleMismatch(true)
     } else if (result.success) {
-      router.push('/tg/dashboard')
+      router.push("/tg/dashboard")
     }
   }
 
   if (roleMismatch) {
     return (
-      <AuthLayout title="Teacher Guardian" subtitle="Sign in to your account to review passes">
-        <div className="rounded-xl border border-border/50 bg-card p-6 text-center space-y-4">
-          <div className="mx-auto w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mb-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 22h20"/><path d="M12 2v20"/><path d="m4 12 8-8 8 8"/><path d="M6 12v10"/><path d="M18 12v10"/></svg>
-          </div>
-          <h3 className="text-xl font-semibold text-[var(--color-text)]">Student Account</h3>
-          <p className="text-sm text-[var(--color-secondary)]">
-            This account belongs to a student. Please use the Student Portal to continue.
+      <AuthLayout title="Teacher Guardian Portal" subtitle="Sign in to manage student gate passes" portal="tg">
+        <div className="text-center space-y-4">
+          <h3 className="text-lg font-semibold text-[var(--sp-ink)]">Wrong Portal</h3>
+          <p className="text-sm text-[var(--sp-ink-secondary)]">
+            This account does not belong to a Teacher Guardian.
           </p>
-          <div className="pt-4">
-            <Button 
-              className="w-full" 
-              onClick={() => router.push('/student/login')}
-            >
-              Go to Student Portal
-            </Button>
-            <Button 
-              variant="ghost" 
-              className="w-full mt-2" 
-              onClick={() => {
-                setRoleMismatch(false)
-                setEmail("")
-                setPassword("")
-              }}
-            >
-              Try another account
-            </Button>
-          </div>
+          <Button className="w-full rounded-full" onClick={() => router.push("/")}>
+            Choose Portal
+          </Button>
+          <Button
+            variant="ghost"
+            className="w-full rounded-full"
+            onClick={() => {
+              setRoleMismatch(false)
+              setEmail("")
+              setPassword("")
+            }}
+          >
+            Try another account
+          </Button>
         </div>
       </AuthLayout>
     )
   }
 
   return (
-    <AuthLayout title="Teacher Guardian Portal" subtitle="Sign in to manage student gate passes">
-      <form className="space-y-6" onSubmit={handleSubmit}>
+    <AuthLayout title="Teacher Guardian Portal" subtitle="Sign in to your account to review gate passes" portal="tg">
+      <form className="space-y-5" onSubmit={handleSubmit}>
         {error && (
-          <div className="rounded-md bg-red-50 p-4 border border-red-200">
-            <div className="flex">
-              <div className="ml-3">
-                <h3 className="text-sm font-medium text-red-800">{error}</h3>
-              </div>
-            </div>
+          <div className="rounded-2xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-400">
+            {error}
           </div>
         )}
 
-        <div>
-          <Label htmlFor="email" className={emailError ? "text-[var(--color-declined)]" : ""}>
-            Email address
-          </Label>
-          <div className="mt-1">
-            <Input 
-              id="email" 
-              name="email" 
-              type="email" 
-              autoComplete="email" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={emailError}
-              disabled={isLoading}
-            />
-            {emailError && <p className="mt-1 text-xs text-[var(--color-declined)]">Please enter a valid email address.</p>}
-          </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email address</Label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="tg@demo.edu"
+          />
         </div>
 
-        <div>
-          <Label htmlFor="password" className={passwordError ? "text-[var(--color-declined)]" : ""}>
-            Password
-          </Label>
-          <div className="mt-1">
-            <Input 
-              id="password" 
-              name="password" 
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <div className="relative">
+            <Input
+              id="password"
               type={showPassword ? "text" : "password"}
-              autoComplete="current-password" 
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              error={passwordError}
-              disabled={isLoading}
-              rightElement={
-                <button 
-                  type="button" 
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="text-gray-400 hover:text-gray-600 focus:outline-none"
-                  disabled={isLoading}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              }
+              placeholder="••••••••"
+              className="pr-10"
             />
-            {passwordError && <p className="mt-1 text-xs text-[var(--color-declined)]">This field is required.</p>}
+            <button
+              type="button"
+              onClick={() => setShowPassword((s) => !s)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sp-ink-secondary)] hover:text-[var(--sp-ink)] cursor-pointer"
+              aria-label="Toggle password visibility"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center">
-            <input 
-              id="remember-me" 
-              name="remember-me" 
-              type="checkbox" 
-              className="h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] focus:ring-[var(--color-primary)]" 
-              disabled={isLoading}
-            />
-            <label htmlFor="remember-me" className="ml-2 block text-sm text-[var(--color-text)]">
-              Remember me
-            </label>
-          </div>
-          <div className="text-sm">
-            <a href="/tg/forgot-password" className="font-medium text-[var(--color-primary)] hover:text-[var(--color-primary-dark)]">
-              Forgot your password?
-            </a>
-          </div>
+        <div className="flex items-center justify-between text-xs">
+          <label className="inline-flex items-center gap-2 text-[var(--sp-ink)] cursor-pointer">
+            <input type="checkbox" className="rounded border-[var(--sp-hairline-strong)]" />
+            Remember me
+          </label>
+          <Link href="/tg/forgot-password" className="font-medium text-[var(--sp-purple)] hover:underline">
+            Forgot your password?
+          </Link>
         </div>
 
-        <div>
-          <Button type="submit" className="w-full" isLoading={isLoading}>
-            Sign in
-          </Button>
-        </div>
-        
-        <div className="mt-6 text-center text-sm">
-          <span className="text-[var(--color-secondary)]">Don&apos;t have an account? </span>
-          <a href="/tg/signup" className="font-medium text-[var(--color-primary)] hover:text-[var(--color-primary-dark)]">
+        <Button type="submit" isLoading={isLoading} className="w-full h-11 rounded-full">
+          Sign in
+        </Button>
+
+        <p className="text-center text-xs text-[var(--sp-ink-secondary)]">
+          Don&apos;t have an account?{" "}
+          <Link href="/tg/signup" className="font-semibold text-[var(--sp-purple)] hover:underline">
             Create an account
-          </a>
-        </div>
+          </Link>
+        </p>
       </form>
     </AuthLayout>
   )

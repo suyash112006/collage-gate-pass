@@ -15,12 +15,9 @@ webpush.setVapidDetails(
 export async function sendPushNotificationToUser(userId: string, payload: { title: string, body: string, url: string }) {
   if (!userId) return
 
-  // Need a service-role client to fetch ANY user's subscriptions
-  const { createClient: createAdminClient } = await import('@supabase/supabase-js')
-  const supabaseAdmin = createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
+  // Need an admin client to fetch ANY user's subscriptions
+  const { createNeonAdminClient } = await import('@/lib/neon/client')
+  const supabaseAdmin = createNeonAdminClient()
 
   const { data: subscriptions, error } = await supabaseAdmin
     .from('push_subscriptions')
@@ -33,12 +30,12 @@ export async function sendPushNotificationToUser(userId: string, payload: { titl
 
   const pushPayload = JSON.stringify(payload)
 
-  const sendPromises = subscriptions.map(async (sub) => {
+  const sendPromises = subscriptions.map(async (sub: { endpoint: string; auth_key?: string; p256dh_key?: string; auth?: string; p256dh?: string }) => {
     const pushSubscription = {
       endpoint: sub.endpoint,
       keys: {
-        auth: sub.auth_key,
-        p256dh: sub.p256dh_key
+        auth: sub.auth_key || sub.auth || '',
+        p256dh: sub.p256dh_key || sub.p256dh || ''
       }
     }
 

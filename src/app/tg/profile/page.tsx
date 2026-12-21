@@ -10,12 +10,11 @@ export default async function TgProfilePage() {
   const { data: authData, error: authError } = await getAuthUser()
 
   if (authError || !authData.user) {
-    redirect('/tg/login')
+    redirect("/tg/login")
   }
 
-  // Fetch TG profile & related profiles data
   const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
+    .from("tgs")
     .select(`
       teacher_id,
       department,
@@ -25,13 +24,16 @@ export default async function TgProfilePage() {
         phone
       )
     `)
-    .eq('user_id', authData.user.id)
+    .eq("user_id", authData.user.id)
     .single()
 
   if (tgError || !tgData) {
     return (
       <DashboardLayout userRole="TG">
-        <ErrorState title="Profile Error" message="Teacher Guardian profile not found. Please contact administration." />
+        <ErrorState
+          title="Profile Error"
+          message="Teacher Guardian profile not found. Please contact administration."
+        />
       </DashboardLayout>
     )
   }
@@ -46,17 +48,18 @@ export default async function TgProfilePage() {
 
   return (
     <DashboardLayout userRole="TG">
-      <div className="space-y-6 max-w-4xl mx-auto">
-        {/* Header */}
+      <div className="space-y-4 w-full">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">My Profile</h1>
-          <p className="text-xs text-[var(--color-secondary)] mt-0.5">
-            View and verify your Teacher Guardian profile information.
+          <h1 className="text-[1.625rem] sm:text-[1.875rem] font-semibold tracking-tight text-[var(--sp-ink)] leading-tight">
+            Profile
+          </h1>
+          <p className="text-sm text-[var(--sp-ink-secondary)] mt-0.5">
+            View and update your Teacher Guardian profile and department details
           </p>
         </div>
 
-        <TgProfileClient 
-          tgData={tgData} 
+        <TgProfileClient
+          tgData={tgData}
           tgName={tgName}
           tgEmail={tgEmail}
           tgPhone={tgPhone}

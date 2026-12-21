@@ -1,36 +1,53 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
-
 import { cache } from 'react'
+import { createNeonClient } from '@/lib/neon/client'
 
 export async function createClient() {
-  const cookieStore = await cookies()
-
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options)
-            })
-          } catch {
-            // The `set` method was called from a Server Component.
-            // This can be ignored if you have middleware refreshing
-            // user sessions.
-          }
-        },
-      },
-    }
-  )
+  return createNeonClient()
 }
 
 export const getAuthUser = cache(async () => {
-  const supabase = await createClient()
-  return await supabase.auth.getUser()
+  const client = await createClient()
+  return await client.auth.getUser()
+})
+
+export const getCurrentProfile = cache(async () => {
+  const client = await createClient()
+  const { data: authData } = await getAuthUser()
+  if (!authData?.user) return null
+
+  const { data } = await client
+    .from('profiles')
+    .select('id, role, full_name, email, phone')
+    .eq('id', authData.user.id)
+    .single()
+
+  return data as {
+    id: string
+    role: 'student' | 'tg' | 'hod' | 'guard'
+    full_name: string
+    email: string
+    phone: string | null
+  } | null
+})
+
+export const getCurrentStudent = cache(async () => {
+  const client = await createClient()
+  const { data: authData } = await getAuthUser()
+  if (!authData?.user) return null
+
+  const { data } = await client
+    .from('students')
+    .select('id, student_id, roll_no, department, year, division, status')
+    .eq('user_id', authData.user.id)
+    .single()
+
+  return data as {
+    id: string
+    student_id: string
+    roll_no: string
+    department: string
+    year: string
+    division: string
+    status: string
+  } | null
 })

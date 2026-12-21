@@ -9,10 +9,14 @@ export default async function TgNotificationsPage() {
 
   return (
     <DashboardLayout userRole="TG">
-      <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="space-y-4 w-full">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">Notifications</h1>
-          <p className="text-[var(--color-secondary)]">Updates on your assigned student requests.</p>
+          <h1 className="text-[1.625rem] sm:text-[1.875rem] font-semibold tracking-tight text-[var(--sp-ink)] leading-tight">
+            Notifications
+          </h1>
+          <p className="text-sm text-[var(--sp-ink-secondary)] mt-0.5">
+            Updates on your assigned student requests.
+          </p>
         </div>
         <NotificationList initialNotifications={notifications as unknown as AppNotification[]} role="tg" />
       </div>

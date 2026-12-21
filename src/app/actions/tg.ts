@@ -79,7 +79,9 @@ export async function blockStudent(studentId: string) {
   // and will be forced to log in again if later unblocked.
   if (studentData?.user_id) {
     const adminClient = createAdminClient()
-    await adminClient.auth.admin.signOut(studentData.user_id, 'global')
+    if (typeof adminClient.auth?.admin?.signOut === 'function') {
+      await adminClient.auth.admin.signOut(studentData.user_id, 'global')
+    }
   }
 
   await notifyStudent(studentId, 'account_blocked', 'Account Blocked', 'Your student account has been blocked by your Teacher Guardian.');

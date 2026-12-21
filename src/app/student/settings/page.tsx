@@ -5,11 +5,13 @@ import { StudentSettingsClient } from "./student-settings-client"
 export default function StudentSettingsPage() {
   return (
     <DashboardLayout userRole="STUDENT">
-      <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="space-y-4 w-full">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">Settings</h1>
-          <p className="text-xs text-[var(--color-secondary)] mt-0.5">
-            Manage your account settings, preferences, and security.
+          <h1 className="text-[1.625rem] sm:text-[1.875rem] font-semibold tracking-tight text-[var(--sp-ink)] leading-tight">
+            Settings
+          </h1>
+          <p className="text-sm text-[var(--sp-ink-secondary)] mt-0.5">
+            Manage account preferences, appearance, notifications, and security
           </p>
         </div>
 

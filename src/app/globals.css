@@ -5,6 +5,10 @@
 @theme inline {
   --color-primary: #2563EB;
   --color-primary-dark: #1D4ED8;
+  --color-portal: #2563EB;
+  --color-portal-dark: #1D4ED8;
+  --color-portal-light: #EFF6FF;
+  --color-portal-ring: #93C5FD;
   --color-tg-primary: #16A34A;
   --color-tg-primary-dark: #15803D;
   --color-background: #F5F7FB;
@@ -22,6 +26,18 @@
   --font-sans: var(--font-inter), Arial, Helvetica, sans-serif;
 }
 
+html,
+body {
+  overflow-x: clip;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-text);
@@ -30,11 +46,44 @@ body {
 }
 
 /* Portal-scoped color overrides — set by DashboardLayout */
+/* Hallmark: v2.0.0 | theme: student-bento-violet (by request) | palette: #000000 #8942FE #B88EFC #F4F4F4 #FFFFFF
+ * critique: Student portal redesigned from blue-card template to Finexy rounded bento shell using the requested 5-color palette
+ */
 .portal-student {
-  --color-portal: #2563EB;
-  --color-portal-dark: #1D4ED8;
-  --color-portal-light: #EFF6FF;
-  --color-portal-ring: #93C5FD;
+  --sp-black: #000000;
+  --sp-purple: #8942FE;
+  --sp-purple-deep: #6E28E6;
+  --sp-lavender: #B88EFC;
+  --sp-gray: #F4F4F4;
+  --sp-white: #FFFFFF;
+  --sp-on-accent: #FFFFFF;
+  --sp-grid-line: color-mix(in srgb, #FFFFFF 6%, transparent);
+
+  --sp-ink: #000000;
+  --sp-ink-secondary: color-mix(in srgb, #000000 58%, #FFFFFF);
+  --sp-ink-muted: color-mix(in srgb, #000000 42%, #FFFFFF);
+  --sp-hairline: color-mix(in srgb, #000000 8%, transparent);
+  --sp-hairline-strong: color-mix(in srgb, #000000 14%, transparent);
+  --sp-surface-soft: color-mix(in srgb, #F4F4F4 75%, #FFFFFF);
+  --sp-lavender-soft: color-mix(in srgb, #B88EFC 18%, #FFFFFF);
+  --sp-purple-soft: color-mix(in srgb, #8942FE 10%, #FFFFFF);
+
+  --color-background: var(--sp-gray);
+  --color-surface: var(--sp-white);
+  --color-input: var(--sp-gray);
+  --color-text: var(--sp-ink);
+  --color-secondary: var(--sp-ink-secondary);
+  --color-muted: var(--sp-ink-muted);
+  --color-border: var(--sp-hairline);
+
+  --color-portal: var(--sp-purple);
+  --color-portal-dark: var(--sp-purple-deep);
+  --color-portal-light: var(--sp-purple-soft);
+  --color-portal-ring: var(--sp-lavender);
+
+  --color-approved: var(--sp-purple);
+  --color-pending: #A16207;
+  --color-declined: #B91C1C;
 }
 
 .portal-tg {
@@ -68,7 +117,43 @@ body {
   color-scheme: dark;
 }
 
-.dark .portal-student,
+.dark .portal-student {
+  --sp-black: #000000;
+  --sp-purple: #8942FE;
+  --sp-purple-deep: #6D28E8;
+  --sp-lavender: #B88EFC;
+  --sp-gray: #0B0B0F;
+  --sp-white: #14141B;
+  --sp-on-accent: #FFFFFF;
+  --sp-grid-line: color-mix(in srgb, #FFFFFF 3.5%, transparent);
+
+  --sp-ink: #F5F5FA;
+  --sp-ink-secondary: color-mix(in srgb, #F5F5FA 66%, #0B0B0F);
+  --sp-ink-muted: color-mix(in srgb, #F5F5FA 44%, #0B0B0F);
+  --sp-hairline: color-mix(in srgb, #FFFFFF 9%, transparent);
+  --sp-hairline-strong: color-mix(in srgb, #FFFFFF 16%, transparent);
+  --sp-surface-soft: #1C1C26;
+  --sp-lavender-soft: color-mix(in srgb, #B88EFC 18%, transparent);
+  --sp-purple-soft: color-mix(in srgb, #8942FE 22%, transparent);
+
+  --color-background: #0B0B0F;
+  --color-surface: #14141B;
+  --color-input: #1C1C26;
+  --color-text: #F5F5FA;
+  --color-secondary: var(--sp-ink-secondary);
+  --color-muted: var(--sp-ink-muted);
+  --color-border: var(--sp-hairline);
+
+  --color-portal: #8942FE;
+  --color-portal-dark: #6D28E8;
+  --color-portal-light: var(--sp-purple-soft);
+  --color-portal-ring: #B88EFC;
+
+  --color-approved: #B88EFC;
+  --color-pending: #F59E0B;
+  --color-declined: #F87171;
+}
+
 .dark .portal-tg {
   --color-portal: #3B82F6;
   --color-portal-dark: #2563EB;
@@ -445,11 +530,10 @@ body {
    GLOBAL MICRO-ANIMATIONS
    =========================== */
 
-/* Smooth focus ring for all interactive elements */
+/* Smooth focus ring for all interactive elements — preserve each element's own border radius */
 *:focus-visible {
   outline: 2px solid var(--color-portal);
   outline-offset: 2px;
-  border-radius: 0.375rem;
 }
 
 /* Subtle hover lift for cards */
@@ -484,4 +568,474 @@ body {
 
 .page-enter {
   animation: pageEnter 0.3s ease-out;
+}
+
+/* ===========================
+   STUDENT PORTAL BENTO SYSTEM
+   =========================== */
+
+.portal-student *:focus-visible {
+  outline: 2px solid var(--sp-purple);
+  outline-offset: 2px;
+  transition: none;
+}
+
+/* Single, clean focus state for all inputs, selects, and textareas across Student Portal */
+.portal-student input,
+.portal-student select,
+.portal-student textarea {
+  border: 1px solid var(--sp-hairline-strong);
+  background-color: var(--sp-gray);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dark .portal-student input,
+.dark .portal-student select,
+.dark .portal-student textarea {
+  background-color: var(--sp-surface-soft);
+}
+
+.portal-student input:hover:not(:disabled):not(:focus),
+.portal-student select:hover:not(:disabled):not(:focus),
+.portal-student textarea:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--sp-ink) 24%, transparent);
+}
+
+.portal-student input:focus,
+.portal-student input:focus-visible,
+.portal-student select:focus,
+.portal-student select:focus-visible,
+.portal-student textarea:focus,
+.portal-student textarea:focus-visible {
+  outline: none;
+  background-color: var(--sp-white);
+  border-color: var(--sp-purple-deep);
+  box-shadow: inset 0 0 0 0.75px var(--sp-purple);
+}
+
+.sp-card {
+  background-color: var(--sp-white);
+  border-radius: 24px;
+  border: 1px solid var(--sp-hairline);
+}
+
+.dark .sp-card {
+  box-shadow: none;
+}
+
+.sp-card-featured {
+  background: linear-gradient(
+    180deg,
+    var(--sp-purple) 0%,
+    var(--sp-purple-deep) 44%,
+    color-mix(in srgb, var(--sp-purple-deep) 68%, var(--sp-black)) 72%,
+    color-mix(in srgb, var(--sp-purple-deep) 40%, var(--sp-black)) 100%
+  );
+  color: var(--sp-on-accent);
+  border-radius: 22px;
+}
+
+.dark .sp-card-featured {
+  background: linear-gradient(
+    180deg,
+    var(--sp-purple) 0%,
+    var(--sp-purple-deep) 44%,
+    color-mix(in srgb, var(--sp-purple-deep) 68%, var(--sp-black)) 72%,
+    color-mix(in srgb, var(--sp-purple-deep) 40%, var(--sp-black)) 100%
+  );
+  box-shadow: none;
+}
+
+.sp-tile {
+  background-color: var(--sp-gray);
+  border-radius: 20px;
+}
+
+.sp-table-head {
+  background-color: color-mix(in srgb, var(--sp-ink) 4.5%, var(--sp-gray));
+  color: color-mix(in srgb, var(--sp-ink) 72%, transparent);
+}
+
+.dark .sp-table-head {
+  background-color: #1E1E29;
+  color: color-mix(in srgb, var(--sp-ink) 78%, transparent);
+}
+
+.sp-table-row:hover,
+.portal-student .sp-table-row:hover,
+.portal-student tbody tr:hover,
+.portal-student [role="option"]:hover:not([aria-selected="true"]) {
+  background-color: color-mix(in srgb, var(--sp-purple) 7%, var(--sp-white));
+}
+
+.dark .sp-table-row:hover,
+.dark .portal-student .sp-table-row:hover,
+.dark .portal-student tbody tr:hover,
+.dark .portal-student [role="option"]:hover:not([aria-selected="true"]) {
+  background-color: color-mix(in srgb, var(--sp-lavender) 10%, var(--sp-white));
+}
+
+/* Unified soft purple mouse text selection across the entire website */
+::selection {
+  background-color: rgba(137, 66, 254, 0.18);
+  color: #000000;
+}
+
+.dark ::selection {
+  background-color: rgba(184, 142, 252, 0.28);
+  color: #FFFFFF;
+}
+
+.dark .sp-tile {
+  background-color: var(--sp-surface-soft);
+  border: 1px solid color-mix(in srgb, #FFFFFF 5%, transparent);
+}
+
+.sp-pill-surface {
+  background-color: var(--sp-white);
+  border: 1px solid var(--sp-hairline);
+  border-radius: 9999px;
+}
+
+.dark .sp-pill-surface {
+  box-shadow: none;
+}
+
+.sp-nav-active {
+  background: linear-gradient(180deg, #6E6E77 0%, #3F3F46 32%, #232327 72%, #141416 100%);
+  color: var(--sp-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+.dark .sp-nav-active {
+  background: linear-gradient(180deg, var(--sp-lavender) 0%, var(--sp-purple) 100%);
+  color: var(--sp-black);
+}
+
+.sp-bar-hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--sp-purple),
+    var(--sp-purple) 5px,
+    var(--sp-lavender) 5px,
+    var(--sp-lavender) 8px
+  );
+}
+
+.sp-track-hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--sp-gray),
+    var(--sp-gray) 4px,
+    color-mix(in srgb, var(--sp-ink) 8%, transparent) 4px,
+    color-mix(in srgb, var(--sp-ink) 8%, transparent) 6px
+  );
+}
+
+.dark .sp-track-hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #1A1A24,
+    #1A1A24 4px,
+    rgba(255, 255, 255, 0.07) 4px,
+    rgba(255, 255, 255, 0.07) 6px
+  );
+}
+
+.sp-id-grid {
+  background-image:
+    linear-gradient(to right, var(--sp-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--sp-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Student Portal Motion — transform & opacity only */
+@keyframes spEnterUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spBarGrow {
+  from {
+    opacity: 0;
+    transform: scaleY(0.08);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes spProgressGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.sp-enter {
+  animation: spEnterUp 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sp-delay-1 { animation-delay: 40ms; }
+.sp-delay-2 { animation-delay: 90ms; }
+.sp-delay-3 { animation-delay: 140ms; }
+.sp-delay-4 { animation-delay: 190ms; }
+.sp-delay-5 { animation-delay: 240ms; }
+.sp-delay-6 { animation-delay: 290ms; }
+
+.sp-bar-grow {
+  transform-origin: bottom;
+  animation: spBarGrow 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sp-progress-grow {
+  transform-origin: left;
+  animation: spProgressGrow 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 160ms;
+}
+
+.sp-progress-fill {
+  background: linear-gradient(90deg, var(--sp-lavender) 0%, var(--sp-purple) 55%, var(--sp-purple-deep) 100%);
+}
+
+.sp-card-hover {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--sp-ink) 7%, transparent);
+}
+
+.sp-press {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background-color 140ms ease;
+}
+
+.sp-press:active {
+  transform: scale(0.97);
+}
+
+/* Signature Apply pass CTA with hover sheen sweep */
+.sp-cta-btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sp-purple) 0%, var(--sp-purple-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 6px 16px rgba(137, 66, 254, 0.26);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-cta-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 48%,
+    transparent 70%
+  );
+  transform: translateX(-110%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sp-cta-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 10px 22px rgba(137, 66, 254, 0.34);
+}
+
+.sp-cta-btn:hover::after {
+  transform: translateX(110%);
+}
+
+.sp-cta-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* Liquid water-floating sliding indicator for sidebar & top nav */
+.sp-liquid-pill {
+  background: linear-gradient(180deg, #6E6E77 0%, #3F3F46 32%, #232327 72%, #141416 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 4px 12px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 460ms cubic-bezier(0.25, 1.35, 0.45, 1),
+    width 380ms cubic-bezier(0.22, 1.2, 0.36, 1),
+    opacity 200ms ease;
+  will-change: transform, width;
+}
+
+.dark .sp-liquid-pill {
+  background: linear-gradient(180deg, var(--sp-lavender) 0%, var(--sp-purple) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--sp-on-accent) 42%, transparent),
+    0 4px 14px color-mix(in srgb, var(--sp-lavender) 28%, transparent);
+}
+
+.sp-liquid-theme {
+  transition:
+    transform 420ms cubic-bezier(0.25, 1.38, 0.45, 1),
+    background-color 320ms ease,
+    box-shadow 320ms ease;
+  will-change: transform;
+}
+
+.sp-liquid-theme-sun {
+  background-color: #FEF3C7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 2px 10px rgba(245, 158, 11, 0.28);
+}
+
+.sp-liquid-theme-moon {
+  background-color: color-mix(in srgb, #FFFFFF 12%, transparent);
+  box-shadow: none;
+}
+
+@keyframes spSunSpin {
+  0% {
+    transform: rotate(-100deg) scale(0.7);
+    opacity: 0.6;
+  }
+  65% {
+    transform: rotate(12deg) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes spMoonRise {
+  0% {
+    transform: rotate(35deg) translateY(3px) scale(0.72);
+    opacity: 0.6;
+  }
+  65% {
+    transform: rotate(-8deg) translateY(-1px) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(0deg) translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.sp-sun-active {
+  color: #D97706;
+  animation: spSunSpin 480ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.sp-moon-active {
+  color: #FFFFFF;
+  animation: spMoonRise 480ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+@keyframes spRippleSettle {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  55% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.sp-icon-settle {
+  animation: spRippleSettle 380ms cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+/* Gate pass details timeline & route animations */
+@keyframes spStepPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes spLineDraw {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes spArrowGlide {
+  0% {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.85);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(3px) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.sp-step-pop {
+  animation: spStepPop 420ms cubic-bezier(0.22, 1.3, 0.36, 1) both;
+}
+
+.sp-line-draw {
+  transform-origin: left;
+  animation: spLineDraw 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sp-arrow-glide {
+  animation: spArrowGlide 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-student *,
+  .portal-student *::before,
+  .portal-student *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
