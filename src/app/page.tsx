@@ -89,20 +89,20 @@ export default function Home() {
           </div>
 
           {/* Visual Workflow Pipeline Diagram */}
-          <div className="sp-tile p-4 lg:w-[360px] shrink-0 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="sp-tile p-3.5 sm:p-4 w-full min-w-0 lg:w-[360px] shrink-0 space-y-3 overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sp-ink-secondary)]">
                 Approval Pipeline
               </p>
-              <span className="text-[10px] font-mono font-semibold text-[var(--sp-purple)]">
+              <span className="text-[10px] font-mono font-semibold text-[var(--sp-purple)] shrink-0">
                 4-Stage Flow
               </span>
             </div>
 
-            <div className="relative space-y-2">
+            <div className="relative space-y-2 min-w-0">
               {/* Row 1: Step 1 -> Step 2 */}
-              <div className="relative flex items-center gap-2">
-                <div className="flex-1 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-3 py-2 flex items-center gap-2 text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+              <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2">
+                <div className="min-w-0 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-2 sm:px-3 py-2 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                   <span className="w-5 h-5 rounded-full bg-[var(--sp-purple)] text-white font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                     1
                   </span>
@@ -110,12 +110,12 @@ export default function Home() {
                 </div>
 
                 {/* Horizontal connector 1 -> 2 */}
-                <svg className="w-5 h-4 shrink-0 text-[var(--sp-purple)]" viewBox="0 0 20 16" fill="none" aria-hidden="true">
+                <svg className="w-4 sm:w-5 h-4 shrink-0 text-[var(--sp-purple)]" viewBox="0 0 20 16" fill="none" aria-hidden="true">
                   <line x1="0" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" />
                   <path d="M12 4.5L16.5 8L12 11.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
 
-                <div className="flex-1 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-3 py-2 flex items-center gap-2 text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+                <div className="min-w-0 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-2 sm:px-3 py-2 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                   <span className="w-5 h-5 rounded-full bg-[var(--sp-purple-soft)] text-[var(--sp-purple)] font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                     2
                   </span>
@@ -124,7 +124,7 @@ export default function Home() {
               </div>
 
               {/* Serpentine Connector 2 -> 3 */}
-              <div className="px-6 flex items-center justify-center" aria-hidden="true">
+              <div className="px-4 sm:px-6 flex items-center justify-center" aria-hidden="true">
                 <svg className="w-full h-4 text-[var(--sp-purple)]/60" viewBox="0 0 240 16" fill="none" preserveAspectRatio="none">
                   <path
                     d="M190 0 V6 C190 7.5 188.5 8 186 8 H54 C51.5 8 50 8.5 50 10 V15"
@@ -137,8 +137,8 @@ export default function Home() {
               </div>
 
               {/* Row 2: Step 3 -> Step 4 */}
-              <div className="relative flex items-center gap-2">
-                <div className="flex-1 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-3 py-2 flex items-center gap-2 text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+              <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2">
+                <div className="min-w-0 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-2 sm:px-3 py-2 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                   <span className="w-5 h-5 rounded-full bg-[var(--sp-purple-soft)] text-[var(--sp-purple)] font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                     3
                   </span>
@@ -146,12 +146,12 @@ export default function Home() {
                 </div>
 
                 {/* Horizontal connector 3 -> 4 */}
-                <svg className="w-5 h-4 shrink-0 text-[var(--sp-purple)]" viewBox="0 0 20 16" fill="none" aria-hidden="true">
+                <svg className="w-4 sm:w-5 h-4 shrink-0 text-[var(--sp-purple)]" viewBox="0 0 20 16" fill="none" aria-hidden="true">
                   <line x1="0" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" />
                   <path d="M12 4.5L16.5 8L12 11.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
 
-                <div className="flex-1 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-3 py-2 flex items-center gap-2 text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+                <div className="min-w-0 rounded-xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] px-2 sm:px-3 py-2 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[var(--sp-ink)] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                   <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                     4
                   </span>
