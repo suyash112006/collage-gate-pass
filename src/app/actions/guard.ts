@@ -390,7 +390,9 @@ export async function getGuardDashboardStats() {
       .from('gate_logs')
       .select('id, gate_pass_id, student_id, action, verification_result, remarks, scanned_at')
       .order('scanned_at', { ascending: false }),
-    ctx.supabase.from('gate_passes').select('id, reason, destination, status'),
+    ctx.supabase
+      .from('gate_passes')
+      .select('id, student_id, reason, destination, status, entry_at, return_at, updated_at'),
     ctx.supabase
       .from('students')
       .select('id, roll_no, department, profiles!user_id ( full_name )'),
@@ -407,19 +409,53 @@ export async function getGuardDashboardStats() {
   }>
   const passList = (passes || []) as Array<{
     id: string
+    student_id?: string
     reason?: string
     destination?: string
     status: string
+    entry_at?: string | null
+    return_at?: string | null
+    updated_at?: string | null
   }>
   const passMap = new Map(passList.map((p) => [p.id, p]))
   const stuMap = new Map(
     ((students || []) as Array<Record<string, unknown>>).map((s) => [String(s.id), s])
   )
 
+  // Ensure passes with gate timestamps (entry_at / return_at) are represented even if gate_logs lacked an entry
+  const loggedPassIds = new Set(logList.map((l) => l.gate_pass_id))
+  const combinedLogs = [...logList]
+  for (const p of passList) {
+    if (loggedPassIds.has(p.id) || !p.student_id) continue
+    const upper = (p.status || '').toUpperCase()
+    if (upper === 'COMPLETED' || upper === 'RETURN_APPROVED') {
+      combinedLogs.push({
+        id: `derived-return-${p.id}`,
+        gate_pass_id: p.id,
+        student_id: p.student_id,
+        action: 'RETURN_APPROVED',
+        verification_result: 'VALID',
+        remarks: null,
+        scanned_at: p.return_at || p.updated_at || new Date().toISOString(),
+      })
+    } else if (upper === 'OUTSIDE_CAMPUS' || upper === 'ENTRY_APPROVED') {
+      combinedLogs.push({
+        id: `derived-entry-${p.id}`,
+        gate_pass_id: p.id,
+        student_id: p.student_id,
+        action: 'ENTRY_APPROVED',
+        verification_result: 'VALID',
+        remarks: null,
+        scanned_at: p.entry_at || p.updated_at || new Date().toISOString(),
+      })
+    }
+  }
+  combinedLogs.sort((a, b) => (b.scanned_at || '').localeCompare(a.scanned_at || ''))
+
   const todayIso = new Date().toISOString().slice(0, 10)
-  const scansToday = logList.filter((l) => l.scanned_at.startsWith(todayIso)).length
-  const approvedEntries = logList.filter((l) => l.action === 'ENTRY_APPROVED').length
-  const rejectedEntries = logList.filter(
+  const scansToday = combinedLogs.filter((l) => l.scanned_at.startsWith(todayIso)).length
+  const approvedEntries = combinedLogs.filter((l) => l.action === 'ENTRY_APPROVED').length
+  const rejectedEntries = combinedLogs.filter(
     (l) => l.action === 'ENTRY_DECLINED' || l.verification_result === 'REJECTED'
   ).length
   const currentlyOutside = passList.filter((p) =>
@@ -432,7 +468,7 @@ export async function getGuardDashboardStats() {
     ['QR_GENERATED', 'HOD_APPROVED', 'APPROVED'].includes((p.status || '').toUpperCase())
   ).length
 
-  const enrichedLogs = logList.slice(0, 20).map((l) => {
+  const enrichedLogs = combinedLogs.slice(0, 50).map((l) => {
     const pass = passMap.get(l.gate_pass_id)
     const stu = stuMap.get(l.student_id)
     const prof = stu

@@ -73,22 +73,26 @@ export function GuardDashboardClient({
   const [hoveredDay, setHoveredDay] = useState<string | null>(null)
   const [selectedProgress, setSelectedProgress] = useState<"valid" | "outside" | "rejected" | null>(null)
 
-  const totalActions = approvedEntries + currentlyOutside + rejectedEntries
+  const verifiedTotal = approvedEntries + completedReturns
+  const totalActions = verifiedTotal + currentlyOutside + rejectedEntries
   const clearanceRate =
-    totalActions > 0 ? Math.round(((approvedEntries + completedReturns) / Math.max(totalActions + completedReturns, 1)) * 100) : 100
+    totalActions > 0 ? Math.round((verifiedTotal / totalActions) * 100) : 100
 
-  // 7-day gate verification chart
+  // 7-day gate verification chart (using local calendar YYYY-MM-DD keys)
   const dailySeries = useMemo(() => {
+    const toLocalYmd = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
     const now = new Date()
     const buckets: { key: string; label: string; valid: number; other: number }[] = []
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
-      const key = d.toISOString().slice(0, 10)
+      const key = toLocalYmd(d)
       const label = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(d)
       buckets.push({ key, label, valid: 0, other: 0 })
     }
     for (const l of recentLogs) {
-      const key = l.scanned_at.slice(0, 10)
+      const parsed = new Date(l.scanned_at)
+      const key = Number.isNaN(parsed.getTime()) ? l.scanned_at.slice(0, 10) : toLocalYmd(parsed)
       const bucket = buckets.find((b) => b.key === key)
       if (!bucket) continue
       if (l.verification_result === "VALID") bucket.valid += 1
@@ -118,7 +122,7 @@ export function GuardDashboardClient({
       .slice(0, 8)
   }, [recentLogs, query])
 
-  const validPct = totalActions > 0 ? Math.round((approvedEntries / totalActions) * 100) : 0
+  const validPct = totalActions > 0 ? Math.round((verifiedTotal / totalActions) * 100) : 0
   const outsidePct = totalActions > 0 ? Math.round((currentlyOutside / totalActions) * 100) : 0
   const rejectedPct = totalActions > 0 ? Math.round((rejectedEntries / totalActions) * 100) : 0
 
@@ -304,7 +308,7 @@ export function GuardDashboardClient({
             </div>
 
             <div className="h-4.5 w-full rounded-full sp-track-hatched p-0.5 flex items-center gap-0.5">
-              {approvedEntries > 0 && (
+              {verifiedTotal > 0 && (
                 <button
                   type="button"
                   onMouseEnter={() => setSelectedProgress("valid")}
