@@ -151,24 +151,24 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
       </div>
 
       {/* Idle Camera Box with Open Camera button */}
-      <div className="relative rounded-2xl overflow-hidden bg-[var(--sp-gray)] dark:bg-black/60 border border-[var(--sp-hairline)] min-h-[220px] aspect-video max-h-[320px] flex items-center justify-center">
+      <div className="relative w-full rounded-2xl overflow-hidden bg-[var(--sp-gray)] dark:bg-black/60 border border-[var(--sp-hairline)] min-h-[210px] sm:aspect-video sm:max-h-[300px] flex items-center justify-center">
         <canvas ref={canvasRef} className="hidden" />
-        <div className="text-center px-6 py-6 space-y-3">
+        <div className="w-full text-center px-4 sm:px-6 py-6 space-y-3">
           <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] flex items-center justify-center text-[var(--sp-purple)]">
             <Camera className="w-6 h-6" strokeWidth={1.75} />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 max-w-xs mx-auto">
             <p className="text-sm font-semibold text-[var(--sp-ink)]">
               Camera is idle
             </p>
-            <p className="text-xs text-[var(--sp-ink-secondary)]">
+            <p className="text-xs text-[var(--sp-ink-secondary)] leading-relaxed">
               Open camera to scan a student QR pass, or enter the Pass ID below.
             </p>
           </div>
           <button
             type="button"
             onClick={startCamera}
-            className="sp-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="sp-press inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--sp-purple)] hover:bg-[var(--sp-purple-deep)] text-white text-xs font-semibold transition-colors cursor-pointer touch-manipulation"
           >
             <Camera className="w-3.5 h-3.5" />
             Open Camera
@@ -190,7 +190,7 @@ export function QRScanner({ onScan, isLoading = false }: QRScannerProps) {
             type="text"
             value={manualInput}
             onChange={(e) => setManualInput(e.target.value)}
-            placeholder="Enter Pass ID, UUID, or QR Token (e.g. GP-...)"
+            placeholder="Enter Pass ID or QR Token (e.g. GP-...)"
             className="w-full h-11 pl-10 pr-4 rounded-full bg-[var(--sp-gray)] dark:bg-white/5 border border-[var(--sp-hairline)] text-sm text-[var(--sp-ink)] placeholder:text-[var(--sp-ink-secondary)] focus:outline-none focus:border-[var(--sp-purple)]"
           />
         </div>

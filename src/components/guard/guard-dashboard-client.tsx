@@ -73,7 +73,7 @@ export function GuardDashboardClient({
   const [hoveredDay, setHoveredDay] = useState<string | null>(null)
   const [selectedProgress, setSelectedProgress] = useState<"valid" | "outside" | "rejected" | null>(null)
 
-  const verifiedTotal = approvedEntries + completedReturns
+  const verifiedTotal = approvedEntries
   const totalActions = verifiedTotal + rejectedEntries
   const clearanceRate =
     totalActions > 0 ? Math.round((verifiedTotal / totalActions) * 100) : 100

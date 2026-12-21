@@ -448,11 +448,36 @@ export async function getGuardDashboardStats() {
   }
   combinedLogs.sort((a, b) => (b.scanned_at || '').localeCompare(a.scanned_at || ''))
 
-  const todayIso = new Date().toISOString().slice(0, 10)
-  const scansToday = combinedLogs.filter((l) => l.scanned_at.startsWith(todayIso)).length
-  const approvedEntries = combinedLogs.filter((l) => l.action === 'ENTRY_APPROVED').length
-  const rejectedEntries = combinedLogs.filter(
-    (l) => l.action === 'ENTRY_DECLINED' || l.verification_result === 'REJECTED'
+  // Deduplicate by gate_pass_id so scanning the same pass multiple times only counts once in dashboard stats
+  const seenPassIds = new Set<string>()
+  const uniqueLogs: typeof combinedLogs = []
+  for (const log of combinedLogs) {
+    if (!seenPassIds.has(log.gate_pass_id)) {
+      seenPassIds.add(log.gate_pass_id)
+      uniqueLogs.push(log)
+    }
+  }
+
+  const now = new Date()
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const toLocalDate = (ts: string) => {
+    const d = new Date(ts)
+    if (Number.isNaN(d.getTime())) return ts.slice(0, 10)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  const scansToday = uniqueLogs.filter((l) => toLocalDate(l.scanned_at) === todayLocal).length
+  const approvedEntries = uniqueLogs.filter(
+    (l) =>
+      l.action === 'ENTRY_APPROVED' ||
+      l.action === 'RETURN_APPROVED' ||
+      (l.action === 'SCAN_CHECK' && l.verification_result === 'VALID')
+  ).length
+  const rejectedEntries = uniqueLogs.filter(
+    (l) =>
+      l.action === 'ENTRY_DECLINED' ||
+      l.verification_result === 'REJECTED' ||
+      l.verification_result === 'EXPIRED'
   ).length
   const currentlyOutside = passList.filter((p) =>
     ['OUTSIDE_CAMPUS', 'ENTRY_APPROVED'].includes((p.status || '').toUpperCase())
@@ -464,7 +489,7 @@ export async function getGuardDashboardStats() {
     ['QR_GENERATED', 'HOD_APPROVED', 'APPROVED'].includes((p.status || '').toUpperCase())
   ).length
 
-  const enrichedLogs = combinedLogs.slice(0, 50).map((l) => {
+  const enrichedLogs = uniqueLogs.slice(0, 50).map((l) => {
     const pass = passMap.get(l.gate_pass_id)
     const stu = stuMap.get(l.student_id)
     const prof = stu

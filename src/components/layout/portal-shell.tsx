@@ -256,7 +256,7 @@ export function PortalShell({
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation"
-                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--sp-white)] border border-[var(--sp-hairline)] text-[var(--sp-ink)] cursor-pointer transition-colors hover:bg-[var(--sp-purple-soft)]"
+                className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--sp-white)] border border-[var(--sp-hairline)] text-[var(--sp-ink)] cursor-pointer transition-colors hover:bg-[var(--sp-purple-soft)] touch-manipulation"
               >
                 <Menu className="w-5 h-5" strokeWidth={1.6} />
               </button>
