@@ -137,7 +137,7 @@ export function GuardDashboardClient({
       : activeKey === "rejected"
       ? {
           pct: rejectedPct,
-          desc: `${rejectedEntries} entries declined or flagged`,
+          desc: `${rejectedEntries} entries rejected or flagged`,
           badge: "bg-red-500/12 text-red-700 dark:text-red-400",
         }
       : {
@@ -341,23 +341,47 @@ export function GuardDashboardClient({
             </div>
 
             <div className="mt-3.5 flex items-center justify-between gap-2 text-xs tabular-nums flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => toggleProgress("valid")}
+                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+                >
                   <span className="w-2 h-2 rounded-full bg-[var(--sp-purple)]" />
                   <span className="font-semibold text-[var(--sp-ink)]">{approvedEntries}</span>
                   <span className="text-[var(--sp-ink-secondary)]">exits</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleProgress("valid")}
+                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="font-semibold text-[var(--sp-ink)]">{completedReturns}</span>
+                  <span className="text-[var(--sp-ink-secondary)]">returns</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleProgress("outside")}
+                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+                >
                   <span className="w-2 h-2 rounded-full bg-[var(--sp-black)] dark:bg-white/85" />
                   <span className="font-semibold text-[var(--sp-ink)]">{currentlyOutside}</span>
                   <span className="text-[var(--sp-ink-secondary)]">outside</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleProgress("rejected")}
+                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+                >
                   <span className="w-2 h-2 rounded-full bg-red-500" />
                   <span className="font-semibold text-[var(--sp-ink)]">{rejectedEntries}</span>
-                  <span className="text-[var(--sp-ink-secondary)]">declined</span>
-                </span>
+                  <span className="text-[var(--sp-ink-secondary)]">rejected</span>
+                </button>
               </div>
+              <span className="text-[11px] font-medium text-[var(--sp-ink-secondary)]">
+                {totalActions} total
+              </span>
             </div>
           </section>
 
