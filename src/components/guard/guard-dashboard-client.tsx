@@ -74,7 +74,7 @@ export function GuardDashboardClient({
   const [selectedProgress, setSelectedProgress] = useState<"valid" | "outside" | "rejected" | null>(null)
 
   const verifiedTotal = approvedEntries + completedReturns
-  const totalActions = verifiedTotal + currentlyOutside + rejectedEntries
+  const totalActions = verifiedTotal + rejectedEntries
   const clearanceRate =
     totalActions > 0 ? Math.round((verifiedTotal / totalActions) * 100) : 100
 
@@ -123,26 +123,19 @@ export function GuardDashboardClient({
   }, [recentLogs, query])
 
   const validPct = totalActions > 0 ? Math.round((verifiedTotal / totalActions) * 100) : 0
-  const outsidePct = totalActions > 0 ? Math.round((currentlyOutside / totalActions) * 100) : 0
   const rejectedPct = totalActions > 0 ? Math.round((rejectedEntries / totalActions) * 100) : 0
 
-  const activeKey = selectedProgress || "valid"
+  const activeKey = selectedProgress === "rejected" ? "rejected" : "valid"
   const progressMeta =
-    activeKey === "outside"
-      ? {
-          pct: outsidePct,
-          desc: `${currentlyOutside} students currently outside campus`,
-          badge: "bg-[var(--sp-black)] text-white dark:bg-white dark:text-black",
-        }
-      : activeKey === "rejected"
+    activeKey === "rejected"
       ? {
           pct: rejectedPct,
-          desc: `${rejectedEntries} entries rejected or flagged`,
+          desc: `${rejectedEntries} gate passes rejected`,
           badge: "bg-red-500/12 text-red-700 dark:text-red-400",
         }
       : {
           pct: validPct,
-          desc: `${approvedEntries} exits & ${completedReturns} returns verified`,
+          desc: `${verifiedTotal} approved · ${rejectedEntries} rejected`,
           badge: "bg-[var(--sp-purple-soft)] text-[var(--sp-purple-deep)] dark:text-[var(--sp-lavender)]",
         }
 
@@ -234,38 +227,21 @@ export function GuardDashboardClient({
                 <span className="font-semibold text-[var(--sp-ink)]">Gate status</span>
                 <span className="text-[var(--sp-ink-secondary)] tabular-nums">Live counts</span>
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/guard/history?status=exits"
                   className="sp-card-hover sp-press rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] p-3 flex flex-col justify-between"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--sp-purple-soft)] text-[var(--sp-purple)]">
-                      <LogOut className="w-3.5 h-3.5" strokeWidth={1.85} />
-                    </span>
-                  </div>
-                  <p className="text-xl font-semibold tabular-nums text-[var(--sp-ink)] leading-none">
-                    <CountUp value={approvedEntries} duration={650} />
-                  </p>
-                  <span className="text-[11px] font-medium text-[var(--sp-ink-secondary)] mt-1">
-                    Exits
-                  </span>
-                </Link>
-
-                <Link
-                  href="/guard/history?status=returns"
-                  className="sp-card-hover sp-press rounded-2xl bg-[var(--sp-white)] border border-[var(--sp-hairline)] p-3 flex flex-col justify-between"
-                >
-                  <div className="flex items-center justify-between mb-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-                      <LogIn className="w-3.5 h-3.5" strokeWidth={1.85} />
+                      <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.85} />
                     </span>
                   </div>
                   <p className="text-xl font-semibold tabular-nums text-[var(--sp-ink)] leading-none">
-                    <CountUp value={completedReturns} duration={600} />
+                    <CountUp value={verifiedTotal} duration={650} />
                   </p>
                   <span className="text-[11px] font-medium text-[var(--sp-ink-secondary)] mt-1">
-                    Returns
+                    Approved
                   </span>
                 </Link>
 
@@ -282,7 +258,7 @@ export function GuardDashboardClient({
                     <CountUp value={rejectedEntries} duration={620} />
                   </p>
                   <span className="text-[11px] font-medium text-[var(--sp-ink-secondary)] mt-1">
-                    Blocked
+                    Rejected
                   </span>
                 </Link>
               </div>
@@ -318,23 +294,13 @@ export function GuardDashboardClient({
                   style={{ width: `${Math.max(validPct, 8)}%` }}
                 />
               )}
-              {currentlyOutside > 0 && (
-                <button
-                  type="button"
-                  onMouseEnter={() => setSelectedProgress("outside")}
-                  onMouseLeave={() => setSelectedProgress(null)}
-                  onClick={() => toggleProgress("outside")}
-                  className="h-full rounded-full bg-[var(--sp-black)] dark:bg-white/85 sp-progress-grow cursor-pointer"
-                  style={{ width: `${Math.max(outsidePct, 8)}%`, animationDelay: "220ms" }}
-                />
-              )}
               {rejectedEntries > 0 && (
                 <button
                   type="button"
                   onMouseEnter={() => setSelectedProgress("rejected")}
                   onMouseLeave={() => setSelectedProgress(null)}
                   onClick={() => toggleProgress("rejected")}
-                  className="h-full rounded-full bg-red-500/60 hover:bg-red-500 cursor-pointer"
+                  className="h-full rounded-full bg-red-500/75 hover:bg-red-500 cursor-pointer"
                   style={{ width: `${Math.max(rejectedPct, 8)}%` }}
                 />
               )}
@@ -348,26 +314,8 @@ export function GuardDashboardClient({
                   className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
                 >
                   <span className="w-2 h-2 rounded-full bg-[var(--sp-purple)]" />
-                  <span className="font-semibold text-[var(--sp-ink)]">{approvedEntries}</span>
-                  <span className="text-[var(--sp-ink-secondary)]">exits</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleProgress("valid")}
-                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="font-semibold text-[var(--sp-ink)]">{completedReturns}</span>
-                  <span className="text-[var(--sp-ink-secondary)]">returns</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleProgress("outside")}
-                  className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[var(--sp-black)] dark:bg-white/85" />
-                  <span className="font-semibold text-[var(--sp-ink)]">{currentlyOutside}</span>
-                  <span className="text-[var(--sp-ink-secondary)]">outside</span>
+                  <span className="font-semibold text-[var(--sp-ink)]">{verifiedTotal}</span>
+                  <span className="text-[var(--sp-ink-secondary)]">approved</span>
                 </button>
                 <button
                   type="button"
@@ -470,17 +418,17 @@ export function GuardDashboardClient({
                 className="sp-card-featured sp-card-hover p-4 flex flex-col justify-between min-h-[126px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-white/90">Outside Now</span>
+                  <span className="text-sm font-medium text-white/90">Active QR</span>
                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/15">
                     <ScanLine className="w-4 h-4 text-white" strokeWidth={1.75} />
                   </span>
                 </div>
                 <div className="mt-4">
                   <p className="text-[2rem] font-semibold tabular-nums leading-none text-white">
-                    <CountUp value={currentlyOutside} duration={680} />
+                    <CountUp value={activeQrCount} duration={680} />
                   </p>
                   <span className="inline-flex items-center mt-2.5 px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-medium text-white tabular-nums">
-                    Awaiting return scan
+                    Ready for gate scan
                   </span>
                 </div>
               </Link>
@@ -490,17 +438,17 @@ export function GuardDashboardClient({
                 className="sp-tile sp-card-hover p-4 flex flex-col justify-between min-h-[126px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--sp-ink)]">Approved Exits</span>
+                  <span className="text-sm font-medium text-[var(--sp-ink)]">Approved</span>
                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--sp-white)]">
-                    <CheckCircle2 className="w-4 h-4 text-[var(--sp-ink-secondary)]" strokeWidth={1.75} />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
                   </span>
                 </div>
                 <div className="mt-4">
                   <p className="text-[2rem] font-semibold tabular-nums leading-none text-[var(--sp-ink)]">
-                    <CountUp value={approvedEntries} duration={600} />
+                    <CountUp value={verifiedTotal} duration={600} />
                   </p>
                   <span className="inline-flex items-center mt-2.5 px-2 py-0.5 rounded-full bg-[var(--sp-white)] text-[11px] font-medium text-[var(--sp-ink-secondary)]">
-                    Verified departures
+                    Verified passes
                   </span>
                 </div>
               </Link>
@@ -510,9 +458,9 @@ export function GuardDashboardClient({
                 className="sp-tile sp-card-hover p-4 flex flex-col justify-between min-h-[126px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--sp-ink)]">Rejected Entries</span>
+                  <span className="text-sm font-medium text-[var(--sp-ink)]">Rejected</span>
                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--sp-white)]">
-                    <XCircle className="w-4 h-4 text-[var(--sp-ink-secondary)]" strokeWidth={1.75} />
+                    <XCircle className="w-4 h-4 text-red-600 dark:text-red-400" strokeWidth={1.75} />
                   </span>
                 </div>
                 <div className="mt-4">
@@ -520,27 +468,27 @@ export function GuardDashboardClient({
                     <CountUp value={rejectedEntries} duration={620} />
                   </p>
                   <span className="inline-flex items-center mt-2.5 px-2 py-0.5 rounded-full bg-[var(--sp-white)] text-[11px] font-medium text-[var(--sp-ink-secondary)]">
-                    Declined / blocked
+                    Blocked / declined
                   </span>
                 </div>
               </Link>
 
               <Link
-                href="/guard/history?status=returns"
+                href="/guard/history"
                 className="sp-tile sp-card-hover p-4 flex flex-col justify-between min-h-[126px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--sp-ink)]">Completed Returns</span>
+                  <span className="text-sm font-medium text-[var(--sp-ink)]">Scans Today</span>
                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--sp-white)]">
-                    <ShieldCheck className="w-4 h-4 text-[var(--sp-ink-secondary)]" strokeWidth={1.75} />
+                    <ShieldCheck className="w-4 h-4 text-[var(--sp-purple)]" strokeWidth={1.75} />
                   </span>
                 </div>
                 <div className="mt-4">
                   <p className="text-[2rem] font-semibold tabular-nums leading-none text-[var(--sp-ink)]">
-                    <CountUp value={completedReturns} duration={580} />
+                    <CountUp value={scansToday} duration={580} />
                   </p>
                   <span className="inline-flex items-center mt-2.5 px-2 py-0.5 rounded-full bg-[var(--sp-white)] text-[11px] font-medium text-[var(--sp-ink-secondary)]">
-                    Returned to campus
+                    Verified today
                   </span>
                 </div>
               </Link>
@@ -673,7 +621,7 @@ export function GuardDashboardClient({
                   Recent verification logs
                 </h2>
                 <p className="text-xs text-[var(--sp-ink-secondary)] mt-0.5">
-                  Latest QR scans, campus exits, and return check-ins
+                  Latest QR scans and gate approvals
                 </p>
               </div>
 
