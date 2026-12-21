@@ -34,18 +34,23 @@ export function useBackToClose(isOpen: boolean, onClose: () => void) {
 
     return () => {
       window.removeEventListener("popstate", handlePopState)
-      const currentOverlayId =
-        window.history.state && typeof window.history.state === "object"
-          ? (window.history.state as { __cpOverlayId?: string }).__cpOverlayId
-          : undefined
+      if (closedByPop) return
 
-      if (
-        !closedByPop &&
-        window.location.href === pushedHref &&
-        currentOverlayId === overlayId
-      ) {
-        window.history.back()
-      }
+      // Defer check to next tick so synchronous <Link> / router.push navigation
+      // updates window.location.href and history.state before we inspect them.
+      window.setTimeout(() => {
+        const currentOverlayId =
+          window.history.state && typeof window.history.state === "object"
+            ? (window.history.state as { __cpOverlayId?: string }).__cpOverlayId
+            : undefined
+
+        if (
+          window.location.href === pushedHref &&
+          currentOverlayId === overlayId
+        ) {
+          window.history.back()
+        }
+      }, 50)
     }
   }, [isOpen])
 }
