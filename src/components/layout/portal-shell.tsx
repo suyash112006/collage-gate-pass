@@ -134,8 +134,14 @@ export function PortalShell({
   const mounted = useIsMounted()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  useBackToClose(drawerOpen, () => setDrawerOpen(false))
-  useBackToClose(dropdownOpen, () => setDropdownOpen(false))
+  const navSkipBackRef = useRef(false)
+  useBackToClose(drawerOpen, () => setDrawerOpen(false), navSkipBackRef)
+  useBackToClose(dropdownOpen, () => setDropdownOpen(false), navSkipBackRef)
+
+  useEffect(() => {
+    setDrawerOpen(false)
+    setDropdownOpen(false)
+  }, [pathname])
   const dropdownRef = useRef<HTMLDivElement>(null)
   const topNavRef = useRef<HTMLElement>(null)
   const topItemRefs = useRef<(HTMLAnchorElement | null)[]>([])
@@ -372,7 +378,10 @@ export function PortalShell({
                     <div className="space-y-0.5">
                       <Link
                         href={profileHref}
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={() => {
+                          if (profileHref !== pathname) navSkipBackRef.current = true
+                          setDropdownOpen(false)
+                        }}
                         className="group flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium text-[var(--sp-ink)] hover:bg-[var(--sp-purple-soft)] hover:text-[var(--sp-purple-deep)] dark:hover:text-[var(--sp-lavender)] transition-colors"
                       >
                         <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--sp-gray)] dark:bg-white/10 text-[var(--sp-ink-secondary)] group-hover:bg-[var(--sp-white)] group-hover:text-[var(--sp-purple)] transition-colors">
@@ -382,7 +391,10 @@ export function PortalShell({
                       </Link>
                       <Link
                         href={settingsHref}
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={() => {
+                          if (settingsHref !== pathname) navSkipBackRef.current = true
+                          setDropdownOpen(false)
+                        }}
                         className="group flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium text-[var(--sp-ink)] hover:bg-[var(--sp-purple-soft)] hover:text-[var(--sp-purple-deep)] dark:hover:text-[var(--sp-lavender)] transition-colors"
                       >
                         <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--sp-gray)] dark:bg-white/10 text-[var(--sp-ink-secondary)] group-hover:bg-[var(--sp-white)] group-hover:text-[var(--sp-purple)] transition-colors">
@@ -399,6 +411,7 @@ export function PortalShell({
                     <button
                       type="button"
                       onClick={() => {
+                        navSkipBackRef.current = true
                         setDropdownOpen(false)
                         onLogout()
                       }}
@@ -561,7 +574,14 @@ export function PortalShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setDrawerOpen(false)}
+                    onClick={() => {
+                      if (item.href === pathname) {
+                        setDrawerOpen(false)
+                      } else {
+                        navSkipBackRef.current = true
+                        setDrawerOpen(false)
+                      }
+                    }}
                     className={`flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                       active
                         ? "sp-nav-active"

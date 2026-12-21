@@ -30,7 +30,8 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  useBackToClose(isOpen, () => setIsOpen(false))
+  const navSkipBackRef = useRef(false)
+  useBackToClose(isOpen, () => setIsOpen(false), navSkipBackRef)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const pathname = usePathname()
@@ -86,6 +87,7 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
     if (!notification.is_read) {
       handleMarkAsRead(notification.id)
     }
+    navSkipBackRef.current = true
     setIsOpen(false)
 
     // Route directly to the specific gate pass when gate_pass_id is present

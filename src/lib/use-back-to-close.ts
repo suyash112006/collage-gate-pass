@@ -5,14 +5,23 @@ import { useEffect, useRef } from "react"
 /**
  * Closes an open mobile drawer, modal, or popover when the user presses
  * the browser / mobile hardware Back button, without leaving the page.
- * Leaves navigation untouched if the overlay closed because of a route change.
+ * Leaves navigation untouched if the overlay closed because of a route change
+ * or when `skipHistoryBackRef.current` is true.
  */
-export function useBackToClose(isOpen: boolean, onClose: () => void) {
+export function useBackToClose(
+  isOpen: boolean,
+  onClose: () => void,
+  skipHistoryBackRef?: React.MutableRefObject<boolean>
+) {
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return
+
+    if (skipHistoryBackRef) {
+      skipHistoryBackRef.current = false
+    }
 
     const overlayId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const pushedHref = window.location.href
@@ -34,23 +43,19 @@ export function useBackToClose(isOpen: boolean, onClose: () => void) {
 
     return () => {
       window.removeEventListener("popstate", handlePopState)
-      if (closedByPop) return
+      if (closedByPop || skipHistoryBackRef?.current) return
 
-      // Defer check to next tick so synchronous <Link> / router.push navigation
-      // updates window.location.href and history.state before we inspect them.
-      window.setTimeout(() => {
-        const currentOverlayId =
-          window.history.state && typeof window.history.state === "object"
-            ? (window.history.state as { __cpOverlayId?: string }).__cpOverlayId
-            : undefined
+      const currentOverlayId =
+        window.history.state && typeof window.history.state === "object"
+          ? (window.history.state as { __cpOverlayId?: string }).__cpOverlayId
+          : undefined
 
-        if (
-          window.location.href === pushedHref &&
-          currentOverlayId === overlayId
-        ) {
-          window.history.back()
-        }
-      }, 50)
+      if (
+        window.location.href === pushedHref &&
+        currentOverlayId === overlayId
+      ) {
+        window.history.back()
+      }
     }
-  }, [isOpen])
+  }, [isOpen, skipHistoryBackRef])
 }
