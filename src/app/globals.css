@@ -1158,6 +1158,47 @@ body {
   background: transparent;
 }
 
+/* ─── Auth 3D Card Flip (Login ↔ Create Account across all portals) ─── */
+.auth-flip-scene {
+  perspective: 1200px;
+}
+
+.auth-flip-card {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.auth-flip-out {
+  animation: authFlipOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.auth-flip-in {
+  animation: authFlipIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes authFlipOut {
+  from {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+  to {
+    opacity: 0.2;
+    transform: rotateY(90deg) scale(0.95);
+  }
+}
+
+@keyframes authFlipIn {
+  from {
+    opacity: 0.2;
+    transform: rotateY(-90deg) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .portal-student *,
   .portal-student *::before,

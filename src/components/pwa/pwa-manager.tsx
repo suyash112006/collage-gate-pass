@@ -160,9 +160,21 @@ export function PwaManager() {
               checkNotificationStatus(registration)
             }
           }
+          const handleFocus = () => {
+            checkForUpdate()
+            checkNotificationStatus(registration)
+          }
+          const handlePageShow = () => {
+            checkForUpdate()
+            checkNotificationStatus(registration)
+          }
           document.addEventListener("visibilitychange", handleVisibility)
+          window.addEventListener("focus", handleFocus)
+          window.addEventListener("pageshow", handlePageShow)
           cleanupVisibility = () => {
             document.removeEventListener("visibilitychange", handleVisibility)
+            window.removeEventListener("focus", handleFocus)
+            window.removeEventListener("pageshow", handlePageShow)
           }
         })
         .catch(() => {
@@ -266,207 +278,228 @@ export function PwaManager() {
     setIsEnablingNotif(false)
   }
 
-  // Priority 1: Update Available popup
+  // Priority 1: Update Available popup window
   if (waitingWorker) {
     return (
-      <div
-        role="dialog"
-        aria-live="polite"
-        aria-label="App update available"
-        className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[360px] z-[60] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/30 shadow-[0_18px_48px_rgba(0,0,0,0.2)] p-4 sp-enter"
-      >
-        <div className="flex items-start gap-3">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#8942FE]/12 text-[#8942FE] shrink-0">
-            <RefreshCw className={`w-5 h-5 ${isUpdating ? "animate-spin" : ""}`} strokeWidth={1.9} />
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">
-              Update Available
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-snug">
-              A new version of Guardian is ready. Tap update to get the latest fixes and features.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setWaitingWorker(null)}
-            aria-label="Dismiss update"
-            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="mt-3.5 flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={() => setWaitingWorker(null)}
-            className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            Later
-          </button>
-          <button
-            type="button"
-            disabled={isUpdating}
-            onClick={handleUpdateNow}
-            className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? "animate-spin" : ""}`} />
-            {isUpdating ? "Updating..." : "Update Now"}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // Priority 2: Enable Notifications popup (re-checked on refresh & reopen)
-  if (showNotifPrompt) {
-    return (
-      <div
-        role="dialog"
-        aria-live="polite"
-        aria-label="Enable notifications"
-        className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[360px] z-[60] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/25 shadow-[0_18px_48px_rgba(0,0,0,0.2)] p-4 sp-enter"
-      >
-        <div className="flex items-start gap-3">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#8942FE]/12 text-[#8942FE] shrink-0">
-            <Bell className="w-5 h-5" strokeWidth={1.9} />
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">
-              {notifDenied ? "Notifications Blocked" : "Enable Notifications"}
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-snug">
-              {notifDenied
-                ? "Notifications are disabled for this app. Allow them in your browser or device settings to receive gate pass alerts."
-                : "Allow notifications to get instant gate pass approvals, rejections, and QR alerts on this device."}
-            </p>
-            {notifMessage && (
-              <p className="text-[11px] font-medium text-[#8942FE] dark:text-[#c0a5ff] mt-1.5 leading-snug">
-                {notifMessage}
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          aria-label="App update available"
+          className="w-full max-w-[380px] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/30 shadow-[0_24px_64px_rgba(0,0,0,0.3)] p-5 sp-enter"
+        >
+          <div className="flex items-start gap-3">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#8942FE]/12 text-[#8942FE] shrink-0">
+              <RefreshCw className={`w-5 h-5 ${isUpdating ? "animate-spin" : ""}`} strokeWidth={2} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-[15px] font-semibold text-zinc-900 dark:text-white leading-tight">
+                Update Available
               </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowNotifPrompt(false)}
-            aria-label="Dismiss notification prompt"
-            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="mt-3.5 flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={() => setShowNotifPrompt(false)}
-            className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            Not now
-          </button>
-          {!notifDenied && (
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
+                A new version of Guardian is ready. Tap update to get the latest fixes and features.
+              </p>
+            </div>
             <button
               type="button"
-              disabled={isEnablingNotif}
-              onClick={handleEnableNotifications}
+              onClick={() => setWaitingWorker(null)}
+              aria-label="Dismiss update"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="mt-4 flex items-center gap-2 justify-end">
+            <button
+              type="button"
+              onClick={() => setWaitingWorker(null)}
+              className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={handleUpdateNow}
               className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
             >
-              <Bell className="w-3.5 h-3.5" />
-              {isEnablingNotif ? "Enabling..." : "Allow Notifications"}
+              <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? "animate-spin" : ""}`} />
+              {isUpdating ? "Updating..." : "Update Now"}
             </button>
-          )}
+          </div>
         </div>
       </div>
     )
   }
 
-  // Priority 3: Install App banner (Chrome/Edge Android & PC)
+  // Priority 2: Enable Notifications popup window (re-checked on refresh & reopen)
+  if (showNotifPrompt) {
+    return (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          aria-label="Enable notifications"
+          className="w-full max-w-[380px] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/30 shadow-[0_24px_64px_rgba(0,0,0,0.3)] p-5 sp-enter"
+        >
+          <div className="flex items-start gap-3">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#8942FE]/12 text-[#8942FE] shrink-0">
+              <Bell className="w-5 h-5" strokeWidth={2} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-[15px] font-semibold text-zinc-900 dark:text-white leading-tight">
+                {notifDenied ? "Notifications Blocked" : "Enable Notifications"}
+              </p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
+                {notifDenied
+                  ? "Notifications are disabled for this app. Allow them in your browser or device settings to receive gate pass alerts."
+                  : "Allow notifications to get instant gate pass approvals, rejections, and QR alerts on this device."}
+              </p>
+              {notifMessage && (
+                <p className="text-[11px] font-medium text-[#8942FE] dark:text-[#c0a5ff] mt-2 leading-snug">
+                  {notifMessage}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNotifPrompt(false)}
+              aria-label="Dismiss notification prompt"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="mt-4 flex items-center gap-2 justify-end">
+            <button
+              type="button"
+              onClick={() => setShowNotifPrompt(false)}
+              className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Not now
+            </button>
+            {!notifDenied && (
+              <button
+                type="button"
+                disabled={isEnablingNotif}
+                onClick={handleEnableNotifications}
+                className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {isEnablingNotif ? "Enabling..." : "Allow Notifications"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Priority 3: Install App popup window (Chrome/Edge Android & PC)
   if (showInstallBanner && deferredPrompt) {
     return (
-      <div
-        role="region"
-        aria-label="Install Guardian app"
-        className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[360px] z-[60] rounded-2xl bg-white dark:bg-[#1c1c26] border border-zinc-200 dark:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.16)] p-4 sp-enter"
-      >
-        <div className="flex items-start gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icon-192x192.png"
-            alt="Guardian"
-            className="w-10 h-10 rounded-xl shrink-0"
-          />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">
-              Install Guardian App
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-snug">
-              Install on your device for instant gate pass access and push notifications.
-            </p>
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install Guardian app"
+          className="w-full max-w-[380px] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/30 shadow-[0_24px_64px_rgba(0,0,0,0.3)] p-5 sp-enter"
+        >
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon-192x192.png"
+              alt="Guardian"
+              className="w-11 h-11 rounded-xl shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="text-[15px] font-semibold text-zinc-900 dark:text-white leading-tight">
+                Install Guardian App
+              </p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
+                Install Guardian on your device for instant gate pass access, faster loading, and push notifications.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissInstall}
+              aria-label="Dismiss install prompt"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={dismissInstall}
-            aria-label="Dismiss install prompt"
-            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="mt-3.5 flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={dismissInstall}
-            className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            Not now
-          </button>
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Install App
-          </button>
+          <div className="mt-4 flex items-center gap-2 justify-end">
+            <button
+              type="button"
+              onClick={dismissInstall}
+              className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Not now
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install App
+            </button>
+          </div>
         </div>
       </div>
     )
   }
 
-  // Priority 4: iOS Safari Add to Home Screen hint
+  // Priority 4: iOS Safari Add to Home Screen popup window
   if (showIosHint) {
     return (
-      <div
-        role="region"
-        aria-label="Install Guardian on iOS"
-        className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[360px] z-[60] rounded-2xl bg-white dark:bg-[#1c1c26] border border-zinc-200 dark:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.16)] p-4 sp-enter"
-      >
-        <div className="flex items-start gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icon-192x192.png"
-            alt="Guardian"
-            className="w-10 h-10 rounded-xl shrink-0"
-          />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">
-              Install Guardian App
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-snug inline-flex items-center flex-wrap gap-1">
-              Tap <Share className="w-3.5 h-3.5 inline text-[#8942FE]" /> Share →{" "}
-              <span className="font-semibold text-zinc-900 dark:text-white">
-                Add to Home Screen
-              </span>{" "}
-              for full app access & notifications.
-            </p>
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install Guardian on iOS"
+          className="w-full max-w-[380px] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/30 shadow-[0_24px_64px_rgba(0,0,0,0.3)] p-5 sp-enter"
+        >
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icon-192x192.png"
+              alt="Guardian"
+              className="w-11 h-11 rounded-xl shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="text-[15px] font-semibold text-zinc-900 dark:text-white leading-tight">
+                Install Guardian App
+              </p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed inline-flex items-center flex-wrap gap-1">
+                Tap <Share className="w-3.5 h-3.5 inline text-[#8942FE]" /> Share →{" "}
+                <span className="font-semibold text-zinc-900 dark:text-white">
+                  Add to Home Screen
+                </span>{" "}
+                for full app access &amp; notifications.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissInstall}
+              aria-label="Dismiss iOS install hint"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={dismissInstall}
-            aria-label="Dismiss iOS install hint"
-            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="mt-4 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={dismissInstall}
+              className="h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Got it
+            </button>
+          </div>
         </div>
       </div>
     )
