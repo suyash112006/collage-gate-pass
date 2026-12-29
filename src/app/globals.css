@@ -1067,6 +1067,48 @@ body {
   }
 }
 
+@keyframes spShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.sp-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.05) 25%,
+    rgba(0, 0, 0, 0.1) 50%,
+    rgba(0, 0, 0, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: spShimmer 1.4s ease-in-out infinite;
+}
+
+.dark .sp-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 25%,
+    rgba(255, 255, 255, 0.13) 50%,
+    rgba(255, 255, 255, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: spShimmer 1.4s ease-in-out infinite;
+}
+
+.sp-skeleton-purple {
+  background: linear-gradient(
+    90deg,
+    rgba(137, 66, 254, 0.25) 25%,
+    rgba(167, 118, 255, 0.42) 50%,
+    rgba(137, 66, 254, 0.25) 75%
+  );
+  background-size: 200% 100%;
+  animation: spShimmer 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .portal-student *,
   .portal-student *::before,
