@@ -2,6 +2,7 @@
 
 import crypto from 'node:crypto'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
+import { dbQuery } from '@/lib/neon/pool'
 import { revalidatePath } from 'next/cache'
 
 const PENDING_HOD_STATUSES = new Set(['TG_APPROVED', 'PENDING_HOD'])
@@ -49,56 +50,86 @@ async function requireHodContext() {
 }
 
 export async function getHodDashboardStats() {
-  const ctx = await requireHodContext()
-  if ('error' in ctx) return { error: ctx.error }
-
-  const { data: passes, error } = await ctx.supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      status,
-      tg_remark,
-      hod_remark,
-      created_at,
-      students (
-        id,
-        student_id,
-        roll_no,
-        department,
-        year,
-        division,
-        profiles ( full_name, phone )
-      ),
-      tgs (
-        teacher_id,
-        department,
-        profiles ( full_name )
-      )
-    `)
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error('getHodDashboardStats error:', error)
-    return { error: 'Failed to load HOD dashboard metrics.' }
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) {
+    return { error: 'Unauthorized' as const }
   }
 
-  const list = (passes || []) as Array<{
-    id: string
-    status: string
-    pass_date?: string
-    created_at?: string
-    students?: { department?: string } | Array<{ department?: string }> | null
-    [key: string]: unknown
-  }>
+  // Run HOD context + single-JOIN gate passes query in parallel (1 RTT total!)
+  const [ctxRes, passRes] = await Promise.all([
+    dbQuery<{
+      role: string
+      full_name: string | null
+      email: string | null
+      phone: string | null
+      hod_row_id: string | null
+      hod_code: string | null
+      hod_dept: string | null
+    }>(
+      `SELECT p.role, p.full_name, p.email, p.phone,
+              h.id AS hod_row_id, h.hod_id AS hod_code, h.department AS hod_dept
+       FROM public.profiles p
+       LEFT JOIN public.hods h ON h.user_id = p.id
+       WHERE p.id = $1 LIMIT 1`,
+      [authData.user.id]
+    ),
+    dbQuery<Record<string, unknown>>(
+      `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+              gp.leaving_time, gp.expected_return_time, gp.status,
+              gp.tg_remark, gp.hod_remark, gp.created_at,
+              s.id AS stu_id, s.student_id AS stu_code, s.roll_no AS stu_roll,
+              s.department AS stu_dept, s.year AS stu_year, s.division AS stu_div,
+              sp.full_name AS stu_name, sp.phone AS stu_phone,
+              t.teacher_id AS tg_code, t.department AS tg_dept,
+              tp.full_name AS tg_name
+       FROM public.gate_passes gp
+       LEFT JOIN public.students s ON s.id = gp.student_id
+       LEFT JOIN public.profiles sp ON sp.id = s.user_id
+       LEFT JOIN public.tgs t ON t.id = gp.tg_id
+       LEFT JOIN public.profiles tp ON tp.id = t.user_id
+       ORDER BY gp.created_at DESC`
+    ),
+  ])
 
-  // Include all passes across departments so HOD can review and manage different department students
-  const deptPasses = list
+  const ctxRow = ctxRes.rows[0]
+  if (!ctxRow || ctxRow.role !== 'hod') {
+    return { error: 'Unauthorized: HOD access required.' as const }
+  }
+  if (!ctxRow.hod_row_id) {
+    return { error: 'HOD profile not found.' as const }
+  }
+
+  const deptPasses = passRes.rows.map((r) => ({
+    id: String(r.id),
+    reason: String(r.reason ?? ''),
+    destination: String(r.destination ?? ''),
+    pass_date: String(r.pass_date ?? '').slice(0, 10),
+    return_date: String(r.return_date ?? '').slice(0, 10),
+    leaving_time: String(r.leaving_time ?? ''),
+    expected_return_time: String(r.expected_return_time ?? ''),
+    status: String(r.status ?? ''),
+    tg_remark: r.tg_remark ? String(r.tg_remark) : null,
+    hod_remark: r.hod_remark ? String(r.hod_remark) : null,
+    created_at: String(r.created_at ?? ''),
+    students: r.stu_id
+      ? {
+          id: String(r.stu_id),
+          student_id: String(r.stu_code ?? ''),
+          roll_no: String(r.stu_roll ?? ''),
+          department: String(r.stu_dept ?? ''),
+          year: String(r.stu_year ?? ''),
+          division: String(r.stu_div ?? ''),
+          profiles: { full_name: String(r.stu_name ?? ''), phone: r.stu_phone ? String(r.stu_phone) : null },
+        }
+      : null,
+    tgs: r.tg_code
+      ? {
+          teacher_id: String(r.tg_code),
+          department: String(r.tg_dept ?? ''),
+          profiles: { full_name: String(r.tg_name ?? '') },
+        }
+      : null,
+  }))
 
   const todayIso = new Date().toISOString().slice(0, 10)
   const pendingList = deptPasses.filter((p) => PENDING_HOD_STATUSES.has(p.status))
@@ -112,12 +143,12 @@ export async function getHodDashboardStats() {
     success: true,
     data: {
       hod: {
-        fullName: ctx.profile.full_name || 'Head of Department',
-        firstName: (ctx.profile.full_name || 'HOD').split(' ')[0],
-        hodId: ctx.hod.hod_id,
-        department: ctx.hod.department,
+        fullName: ctxRow.full_name || 'Head of Department',
+        firstName: (ctxRow.full_name || 'HOD').split(' ')[0],
+        hodId: ctxRow.hod_code || '',
+        department: ctxRow.hod_dept || '',
       },
-      department: ctx.hod.department,
+      department: ctxRow.hod_dept || '',
       total_applications: deptPasses.length,
       pending_hod_count: pendingList.length,
       approved_count: approvedList.length,
@@ -131,53 +162,78 @@ export async function getHodDashboardStats() {
 }
 
 export async function getHodGatePasses(filter: 'all' | 'pending' | 'approved' | 'rejected' = 'all') {
-  const ctx = await requireHodContext()
-  if ('error' in ctx) return { error: ctx.error }
-
-  const { data: passes, error } = await ctx.supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      additional_info,
-      status,
-      tg_remark,
-      hod_remark,
-      created_at,
-      students (
-        id,
-        student_id,
-        roll_no,
-        department,
-        year,
-        division,
-        profiles ( full_name, phone )
-      ),
-      tgs (
-        teacher_id,
-        department,
-        profiles ( full_name )
-      )
-    `)
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error('getHodGatePasses error:', error)
-    return { error: 'Failed to load gate passes.' }
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) {
+    return { error: 'Unauthorized' as const }
   }
 
-  const list = (passes || []) as Array<{
-    status: string
-    students?: { department?: string } | Array<{ department?: string }> | null
-    [key: string]: unknown
-  }>
+  // 1 single parallel RTT: verify HOD + fetch joined passes
+  const [roleRes, passRes] = await Promise.all([
+    dbQuery<{ role: string; hod_row_id: string | null }>(
+      `SELECT p.role, h.id AS hod_row_id
+       FROM public.profiles p
+       LEFT JOIN public.hods h ON h.user_id = p.id
+       WHERE p.id = $1 LIMIT 1`,
+      [authData.user.id]
+    ),
+    dbQuery<Record<string, unknown>>(
+      `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+              gp.leaving_time, gp.expected_return_time, gp.additional_info,
+              gp.status, gp.tg_remark, gp.hod_remark, gp.created_at,
+              s.id AS stu_id, s.student_id AS stu_code, s.roll_no AS stu_roll,
+              s.department AS stu_dept, s.year AS stu_year, s.division AS stu_div,
+              sp.full_name AS stu_name, sp.phone AS stu_phone,
+              t.teacher_id AS tg_code, t.department AS tg_dept,
+              tp.full_name AS tg_name
+       FROM public.gate_passes gp
+       LEFT JOIN public.students s ON s.id = gp.student_id
+       LEFT JOIN public.profiles sp ON sp.id = s.user_id
+       LEFT JOIN public.tgs t ON t.id = gp.tg_id
+       LEFT JOIN public.profiles tp ON tp.id = t.user_id
+       ORDER BY gp.created_at DESC`
+    ),
+  ])
 
-  const deptPasses = list
+  const roleRow = roleRes.rows[0]
+  if (!roleRow || roleRow.role !== 'hod') {
+    return { error: 'Unauthorized: HOD access required.' as const }
+  }
+  if (!roleRow.hod_row_id) {
+    return { error: 'HOD profile not found.' as const }
+  }
+
+  const deptPasses = passRes.rows.map((r) => ({
+    id: String(r.id),
+    reason: String(r.reason ?? ''),
+    destination: String(r.destination ?? ''),
+    pass_date: String(r.pass_date ?? '').slice(0, 10),
+    return_date: String(r.return_date ?? '').slice(0, 10),
+    leaving_time: String(r.leaving_time ?? ''),
+    expected_return_time: String(r.expected_return_time ?? ''),
+    additional_info: r.additional_info ? String(r.additional_info) : null,
+    status: String(r.status ?? ''),
+    tg_remark: r.tg_remark ? String(r.tg_remark) : null,
+    hod_remark: r.hod_remark ? String(r.hod_remark) : null,
+    created_at: String(r.created_at ?? ''),
+    students: r.stu_id
+      ? {
+          id: String(r.stu_id),
+          student_id: String(r.stu_code ?? ''),
+          roll_no: String(r.stu_roll ?? ''),
+          department: String(r.stu_dept ?? ''),
+          year: String(r.stu_year ?? ''),
+          division: String(r.stu_div ?? ''),
+          profiles: { full_name: String(r.stu_name ?? ''), phone: r.stu_phone ? String(r.stu_phone) : null },
+        }
+      : null,
+    tgs: r.tg_code
+      ? {
+          teacher_id: String(r.tg_code),
+          department: String(r.tg_dept ?? ''),
+          profiles: { full_name: String(r.tg_name ?? '') },
+        }
+      : null,
+  }))
 
   const filtered = deptPasses.filter((p) => {
     if (filter === 'pending') return PENDING_HOD_STATUSES.has(p.status)

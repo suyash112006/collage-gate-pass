@@ -2,6 +2,7 @@
 
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { dbQuery } from '@/lib/neon/pool'
 import { revalidatePath } from 'next/cache'
 
 const REJECTED_QUOTA_STATUSES = new Set(['declined', 'TG_REJECTED', 'HOD_REJECTED'])
@@ -229,53 +230,52 @@ export async function createGatePass(formData: FormData) {
 }
 
 export async function getStudentGatePasses() {
-  const supabase = await createClient()
   const { data: authData, error: authError } = await getAuthUser()
 
   if (authError || !authData.user) {
     return { error: 'Unauthorized' }
   }
 
-  const [profileRes, studentRes] = await Promise.all([
-    supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
-    supabase.from('students').select('id').eq('user_id', authData.user.id).single(),
-  ])
+  try {
+    // 1 single SQL JOIN round-trip instead of 3
+    const [roleRes, passRes] = await Promise.all([
+      dbQuery<{ role: string; stu_id: string | null }>(
+        `SELECT p.role, s.id AS stu_id
+         FROM public.profiles p
+         LEFT JOIN public.students s ON s.user_id = p.id
+         WHERE p.id = $1 LIMIT 1`,
+        [authData.user.id]
+      ),
+      dbQuery<Record<string, unknown>>(
+        `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+                gp.leaving_time, gp.expected_return_time, gp.additional_info,
+                gp.status, gp.tg_remark, gp.created_at
+         FROM public.gate_passes gp
+         INNER JOIN public.students s ON s.id = gp.student_id
+         WHERE s.user_id = $1
+         ORDER BY gp.created_at DESC`,
+        [authData.user.id]
+      ),
+    ])
 
-  if (profileRes.error || !profileRes.data || profileRes.data.role !== 'student') {
-    return { error: 'Unauthorized: Only students can view their passes.' }
-  }
+    const row = roleRes.rows[0]
+    if (!row || row.role !== 'student') {
+      return { error: 'Unauthorized: Only students can view their passes.' }
+    }
+    if (!row.stu_id) {
+      return { error: 'Student profile not found.' }
+    }
 
-  if (studentRes.error || !studentRes.data) {
-    return { error: 'Student profile not found.' }
-  }
-
-  const studentData = studentRes.data
-
-  // Fetch gate passes using the resolved student_id
-  const { data: passes, error: passesError } = await supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      additional_info,
-      status,
-      tg_remark,
-      created_at
-    `)
-    .eq('student_id', studentData.id)
-    .order('created_at', { ascending: false })
-
-  if (passesError) {
-    console.error('Failed to fetch gate passes:', passesError)
+    const passes = passRes.rows.map((p) => ({
+      ...p,
+      pass_date: String(p.pass_date ?? '').slice(0, 10),
+      return_date: String(p.return_date ?? '').slice(0, 10),
+    }))
+    return { success: true, data: passes }
+  } catch (err) {
+    console.error('Failed to fetch gate passes:', err)
     return { error: 'An unexpected error occurred while fetching your history.' }
   }
-
-  return { success: true, data: passes }
 }
 
 export async function getTgPendingRequests() {
@@ -341,67 +341,66 @@ export async function getTgPendingRequests() {
 }
 
 export async function getTgDashboardStats() {
-  const supabase = await createClient()
   const { data: authData, error: authError } = await getAuthUser()
 
   if (authError || !authData.user) {
     return { error: 'Unauthorized' }
   }
 
-  // Authoritatively lookup TG ID
-  const [{ data: tgData, error: tgError }, { data: profileData }] = await Promise.all([
-    supabase
-      .from('tgs')
-      .select('id, teacher_id, department')
-      .eq('user_id', authData.user.id)
-      .single(),
-    supabase
-      .from('profiles')
-      .select('full_name, email')
-      .eq('id', authData.user.id)
-      .single(),
+  // Single-RTT parallel fetch: TG + profile AND joined gate_passes + students + student_profiles
+  const [tgRes, passRes] = await Promise.all([
+    dbQuery<{
+      id: string
+      teacher_id: string | null
+      department: string | null
+      full_name: string | null
+      email: string | null
+    }>(
+      `SELECT t.id, t.teacher_id, t.department, p.full_name, p.email
+       FROM public.tgs t
+       LEFT JOIN public.profiles p ON p.id = t.user_id
+       WHERE t.user_id = $1 LIMIT 1`,
+      [authData.user.id]
+    ),
+    dbQuery<Record<string, unknown>>(
+      `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+              gp.leaving_time, gp.expected_return_time, gp.status, gp.created_at,
+              s.student_id AS stu_code, s.roll_no AS stu_roll, s.department AS stu_dept,
+              sp.full_name AS stu_name
+       FROM public.gate_passes gp
+       INNER JOIN public.tgs t ON t.id = gp.tg_id
+       LEFT JOIN public.students s ON s.id = gp.student_id
+       LEFT JOIN public.profiles sp ON sp.id = s.user_id
+       WHERE t.user_id = $1
+       ORDER BY gp.created_at DESC`,
+      [authData.user.id]
+    ),
   ])
 
-  if (tgError || !tgData) {
+  const tgData = tgRes.rows[0]
+  if (!tgData) {
     return { error: 'Teacher Guardian profile not found.' }
   }
 
-  const tgId = tgData.id
   const todayIso = new Date().toISOString().slice(0, 10)
+  const list = passRes.rows.map((r) => ({
+    id: String(r.id),
+    reason: String(r.reason ?? ''),
+    destination: String(r.destination ?? ''),
+    pass_date: String(r.pass_date ?? '').slice(0, 10),
+    return_date: String(r.return_date ?? '').slice(0, 10),
+    leaving_time: String(r.leaving_time ?? ''),
+    expected_return_time: String(r.expected_return_time ?? ''),
+    status: String(r.status ?? ''),
+    created_at: String(r.created_at ?? ''),
+    students: {
+      student_id: String(r.stu_code ?? ''),
+      roll_no: String(r.stu_roll ?? ''),
+      department: String(r.stu_dept ?? ''),
+      profiles: { full_name: String(r.stu_name ?? '') },
+    },
+  }))
 
-  const { data: allPasses, error: statsError } = await supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      status,
-      created_at,
-      students (
-        student_id,
-        roll_no,
-        department,
-        profiles ( full_name )
-      )
-    `)
-    .eq('tg_id', tgId)
-    .order('created_at', { ascending: false })
-
-  if (statsError) {
-    console.error('Failed to fetch TG dashboard stats:', statsError)
-    return { error: 'Failed to load TG dashboard statistics.' }
-  }
-
-  const list = (allPasses || []) as Array<{
-    status: string
-    pass_date?: string
-    created_at?: string
-    [key: string]: unknown
-  }>
   const pendingStatuses = new Set(['pending', 'PENDING_TG'])
   const approvedStatuses = new Set([
     'approved',
@@ -427,11 +426,11 @@ export async function getTgDashboardStats() {
     success: true,
     data: {
       tg: {
-        fullName: profileData?.full_name || 'Teacher Guardian',
-        firstName: (profileData?.full_name || 'TG').split(' ')[0],
-        email: profileData?.email || authData.user.email || '',
-        teacherId: (tgData as { teacher_id?: string }).teacher_id || 'TG-01',
-        department: (tgData as { department?: string }).department || 'Department',
+        fullName: tgData.full_name || 'Teacher Guardian',
+        firstName: (tgData.full_name || 'TG').split(' ')[0],
+        email: tgData.email || authData.user.email || '',
+        teacherId: tgData.teacher_id || 'TG-01',
+        department: tgData.department || 'Department',
       },
       pending_count: pendingList.length,
       approved_count: approvedList.length,
@@ -448,59 +447,66 @@ export async function getTgDashboardStats() {
 }
 
 export async function getTgAllRequests() {
-  const supabase = await createClient()
   const { data: authData, error: authError } = await getAuthUser()
 
   if (authError || !authData.user) {
     return { error: 'Unauthorized' }
   }
 
-  const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
+  try {
+    const [tgRes, passRes] = await Promise.all([
+      dbQuery<{ id: string }>('SELECT id FROM public.tgs WHERE user_id = $1 LIMIT 1', [authData.user.id]),
+      dbQuery<Record<string, unknown>>(
+        `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+                gp.leaving_time, gp.expected_return_time, gp.additional_info,
+                gp.status, gp.created_at, gp.student_id,
+                s.id AS stu_id, s.student_id AS stu_code, s.roll_no AS stu_roll,
+                s.department AS stu_dept, s.year AS stu_year, s.division AS stu_div,
+                sp.full_name AS stu_name, sp.phone AS stu_phone
+         FROM public.gate_passes gp
+         INNER JOIN public.tgs t ON t.id = gp.tg_id
+         LEFT JOIN public.students s ON s.id = gp.student_id
+         LEFT JOIN public.profiles sp ON sp.id = s.user_id
+         WHERE t.user_id = $1
+         ORDER BY gp.created_at DESC`,
+        [authData.user.id]
+      ),
+    ])
 
-  if (tgError || !tgData) {
-    return { error: 'Teacher Guardian profile not found.' }
-  }
+    if (!tgRes.rows[0]) {
+      return { error: 'Teacher Guardian profile not found.' }
+    }
 
-  const { data: passes, error: passesError } = await supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      additional_info,
-      status,
-      created_at,
-      student_id,
-      students (
-        id,
-        student_id,
-        roll_no,
-        department,
-        year,
-        division,
-        profiles (
-          full_name,
-          phone
-        )
-      )
-    `)
-    .eq('tg_id', tgData.id)
-    .order('created_at', { ascending: false })
+    const passes = passRes.rows.map((r) => ({
+      id: String(r.id),
+      reason: String(r.reason ?? ''),
+      destination: String(r.destination ?? ''),
+      pass_date: String(r.pass_date ?? '').slice(0, 10),
+      return_date: String(r.return_date ?? '').slice(0, 10),
+      leaving_time: String(r.leaving_time ?? ''),
+      expected_return_time: String(r.expected_return_time ?? ''),
+      additional_info: r.additional_info ? String(r.additional_info) : null,
+      status: String(r.status ?? ''),
+      created_at: String(r.created_at ?? ''),
+      student_id: String(r.student_id ?? ''),
+      students: r.stu_id
+        ? {
+            id: String(r.stu_id),
+            student_id: String(r.stu_code ?? ''),
+            roll_no: String(r.stu_roll ?? ''),
+            department: String(r.stu_dept ?? ''),
+            year: String(r.stu_year ?? ''),
+            division: String(r.stu_div ?? ''),
+            profiles: { full_name: String(r.stu_name ?? ''), phone: r.stu_phone ? String(r.stu_phone) : null },
+          }
+        : null,
+    }))
 
-  if (passesError) {
-    console.error('Failed to fetch all requests:', passesError)
+    return { success: true, data: passes }
+  } catch (err) {
+    console.error('Failed to fetch all requests:', err)
     return { error: 'An unexpected error occurred while fetching requests.' }
   }
-
-  return { success: true, data: passes }
 }
 
 export async function getTgGatePassDetail(id: string) {

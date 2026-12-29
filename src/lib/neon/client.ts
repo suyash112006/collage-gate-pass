@@ -83,6 +83,20 @@ function splitTopLevelSelect(selectStr: string): {
   return { baseCols, relations }
 }
 
+function buildInnerSelectSql(innerSelect: string, requiredCols: string[]): string {
+  const { baseCols } = splitTopLevelSelect(innerSelect)
+  if (baseCols.length === 0 || baseCols.includes('*')) return '*'
+  const colSet = new Set<string>(requiredCols)
+  for (const c of baseCols) {
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+      colSet.add(c)
+    } else {
+      return '*'
+    }
+  }
+  return Array.from(colSet).map(assertIdentifier).join(', ')
+}
+
 async function hydrateRelations(
   table: string,
   rows: Row[],
@@ -102,8 +116,9 @@ async function hydrateRelations(
         new Set(out.map((r) => r.user_id).filter((v): v is string => typeof v === 'string'))
       )
       if (userIds.length > 0) {
+        const colsSql = buildInnerSelectSql(innerSelect, ['id'])
         const res = await dbQuery<Row>(
-          `SELECT * FROM public.profiles WHERE id = ANY($1::uuid[])`,
+          `SELECT ${colsSql} FROM public.profiles WHERE id = ANY($1::uuid[])`,
           [userIds]
         )
         const byId = new Map(res.rows.map((p: Row) => [p.id as string, p]))
@@ -121,8 +136,9 @@ async function hydrateRelations(
         new Set(out.map((r) => r.student_id).filter((v): v is string => typeof v === 'string'))
       )
       if (studentIds.length > 0) {
+        const colsSql = buildInnerSelectSql(innerSelect, ['id', 'user_id', 'tg_id'])
         const res = await dbQuery<Row>(
-          `SELECT * FROM public.students WHERE id = ANY($1::uuid[])`,
+          `SELECT ${colsSql} FROM public.students WHERE id = ANY($1::uuid[])`,
           [studentIds]
         )
         const hydratedStudents = await hydrateRelations('students', res.rows, innerSelect)
@@ -141,8 +157,9 @@ async function hydrateRelations(
         new Set(out.map((r) => r.tg_id).filter((v): v is string => typeof v === 'string'))
       )
       if (tgIds.length > 0) {
+        const colsSql = buildInnerSelectSql(innerSelect, ['id', 'user_id'])
         const res = await dbQuery<Row>(
-          `SELECT * FROM public.tgs WHERE id = ANY($1::uuid[])`,
+          `SELECT ${colsSql} FROM public.tgs WHERE id = ANY($1::uuid[])`,
           [tgIds]
         )
         const hydratedTgs = await hydrateRelations('tgs', res.rows, innerSelect)
@@ -161,8 +178,9 @@ async function hydrateRelations(
         new Set(out.map((r) => r.hod_id).filter((v): v is string => typeof v === 'string'))
       )
       if (hodIds.length > 0) {
+        const colsSql = buildInnerSelectSql(innerSelect, ['id', 'user_id'])
         const res = await dbQuery<Row>(
-          `SELECT * FROM public.hods WHERE id = ANY($1::uuid[])`,
+          `SELECT ${colsSql} FROM public.hods WHERE id = ANY($1::uuid[])`,
           [hodIds]
         )
         const hydratedHods = await hydrateRelations('hods', res.rows, innerSelect)
@@ -181,8 +199,9 @@ async function hydrateRelations(
         new Set(out.map((r) => r.guard_id).filter((v): v is string => typeof v === 'string'))
       )
       if (guardIds.length > 0) {
+        const colsSql = buildInnerSelectSql(innerSelect, ['id', 'user_id'])
         const res = await dbQuery<Row>(
-          `SELECT * FROM public.guards WHERE id = ANY($1::uuid[])`,
+          `SELECT ${colsSql} FROM public.guards WHERE id = ANY($1::uuid[])`,
           [guardIds]
         )
         const hydratedGuards = await hydrateRelations('guards', res.rows, innerSelect)
@@ -200,8 +219,9 @@ async function hydrateRelations(
       if (table === 'students') {
         const studentIds = out.map((r) => r.id).filter((v): v is string => typeof v === 'string')
         if (studentIds.length > 0) {
+          const colsSql = buildInnerSelectSql(innerSelect, ['id', 'student_id'])
           const res = await dbQuery<Row>(
-            `SELECT * FROM public.gate_passes WHERE student_id = ANY($1::uuid[])`,
+            `SELECT ${colsSql} FROM public.gate_passes WHERE student_id = ANY($1::uuid[])`,
             [studentIds]
           )
           const hydrated = await hydrateRelations('gate_passes', res.rows, innerSelect)
@@ -223,8 +243,9 @@ async function hydrateRelations(
           new Set(out.map((r) => r.gate_pass_id).filter((v): v is string => typeof v === 'string'))
         )
         if (passIds.length > 0) {
+          const colsSql = buildInnerSelectSql(innerSelect, ['id'])
           const res = await dbQuery<Row>(
-            `SELECT * FROM public.gate_passes WHERE id = ANY($1::uuid[])`,
+            `SELECT ${colsSql} FROM public.gate_passes WHERE id = ANY($1::uuid[])`,
             [passIds]
           )
           const hydrated = await hydrateRelations('gate_passes', res.rows, innerSelect)

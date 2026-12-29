@@ -1,6 +1,7 @@
 import React from "react"
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
+import { getAuthUser } from "@/lib/supabase/server"
+import { dbQuery } from "@/lib/neon/pool"
 import { DashboardShell } from "./dashboard-shell"
 
 import type { PortalRole } from "@/lib/gate-pass-status"
@@ -18,7 +19,6 @@ export async function DashboardLayout({ children, userRole }: { children: React.
   let userEmail: string | undefined = undefined
   
   try {
-    const supabase = await createClient()
     const { data: authData } = await getAuthUser()
     
     if (authData?.user) {
@@ -28,15 +28,11 @@ export async function DashboardLayout({ children, userRole }: { children: React.
         userName = metaName.trim()
       }
 
-      const notifResult = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', authData.user.id)
-        .eq('is_read', false)
-
-      if (notifResult.count !== null && notifResult.count !== undefined) {
-        unreadCount = notifResult.count
-      }
+      const notifRes = await dbQuery<{ cnt: number }>(
+        'SELECT COUNT(*)::int AS cnt FROM public.notifications WHERE user_id = $1 AND is_read = false',
+        [authData.user.id]
+      )
+      unreadCount = notifRes.rows[0]?.cnt ?? 0
     }
   } catch (error) {
     // Next.js throws this error to interrupt static generation and switch to dynamic rendering.

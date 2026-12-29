@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { NEON_AUTH_COOKIE, verifySessionToken } from '@/lib/neon/auth'
 import { dbQuery } from '@/lib/neon/pool'
-import { ensureNeonSchemaAndSeed } from '@/lib/neon/schema-and-seed'
 
 export async function updateSession(request: NextRequest) {
   const response = NextResponse.next({ request })
@@ -54,7 +53,6 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url)
       }
 
-      await ensureNeonSchemaAndSeed()
       const stuRes = await dbQuery<{ status: string }>(
         'SELECT status FROM public.students WHERE user_id = $1 LIMIT 1',
         [session.uid]
@@ -110,7 +108,6 @@ export async function updateSession(request: NextRequest) {
     } else if (session.role === 'guard') {
       url.pathname = '/guard/dashboard'
     } else if (session.role === 'student') {
-      await ensureNeonSchemaAndSeed()
       const stuRes = await dbQuery<{ status: string }>(
         'SELECT status FROM public.students WHERE user_id = $1 LIMIT 1',
         [session.uid]

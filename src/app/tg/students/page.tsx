@@ -1,70 +1,47 @@
 import React from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
-import { createClient, getAuthUser } from "@/lib/supabase/server"
+import { getAuthUser } from "@/lib/supabase/server"
+import { dbQuery } from "@/lib/neon/pool"
 import { StudentManagementClient } from "@/components/tg/student-management-client"
 
 export default async function TGStudentsPage() {
-  const supabase = await createClient()
   const { data: authData } = await getAuthUser()
 
   if (!authData?.user) {
     return null
   }
 
-  // Get TG's internal ID
-  const { data: tgRecord } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
-
-  let students: Array<{
+  // Single SQL JOIN round-trip instead of 3 sequential queries
+  const res = await dbQuery<{
     id: string
     student_id: string
     department: string
     year: string
     status: string
     created_at: string
-    full_name: string
-    email: string
-  }> = []
+    full_name: string | null
+    email: string | null
+  }>(
+    `SELECT s.id, s.student_id, s.department, s.year, s.status, s.created_at,
+            p.full_name, p.email
+     FROM public.students s
+     INNER JOIN public.tgs t ON t.id = s.tg_id
+     LEFT JOIN public.profiles p ON p.id = s.user_id
+     WHERE t.user_id = $1
+     ORDER BY s.created_at DESC`,
+    [authData.user.id]
+  )
 
-  if (tgRecord) {
-    // Fetch all students assigned to this TG
-    // We also need their profile details (name, email)
-    const { data: studentsData } = await supabase
-      .from('students')
-      .select(`
-        id,
-        student_id,
-        department,
-        year,
-        status,
-        created_at,
-        profiles!user_id (
-          full_name,
-          email
-        )
-      `)
-      .eq('tg_id', tgRecord.id)
-      .order('created_at', { ascending: false })
-
-    if (studentsData) {
-      students = (studentsData as Array<Record<string, unknown>>).map(s => {
-        const profile = s.profiles as unknown as Record<string, string>
-        return {
-          id: s.id as string,
-          student_id: s.student_id as string,
-          department: s.department as string,
-          year: s.year as string,
-          status: s.status as string,
-          created_at: s.created_at as string,
-          full_name: profile?.full_name || 'Unknown',
-          email: profile?.email || ''
-        }
-      })
-    }
-  }
+  const students = res.rows.map((s) => ({
+    id: String(s.id),
+    student_id: String(s.student_id),
+    department: String(s.department),
+    year: String(s.year),
+    status: String(s.status),
+    created_at: String(s.created_at),
+    full_name: s.full_name || "Unknown",
+    email: s.email || "",
+  }))
 
   return (
     <DashboardLayout userRole="TG">

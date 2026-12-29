@@ -2,6 +2,7 @@
 
 import crypto from 'node:crypto'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
+import { dbQuery } from '@/lib/neon/pool'
 import { revalidatePath } from 'next/cache'
 
 export type VerificationResultCode =
@@ -380,45 +381,81 @@ export async function recordGuardAction(
 }
 
 export async function getGuardDashboardStats() {
-  const ctx = await requireGuardContext()
-  if ('error' in ctx) return { error: ctx.error }
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) {
+    return { error: 'Unauthorized' as const }
+  }
 
-  const [{ data: logs }, { data: passes }, { data: students }] = await Promise.all([
-    ctx.supabase
-      .from('gate_logs')
-      .select('id, gate_pass_id, student_id, action, verification_result, remarks, scanned_at')
-      .order('scanned_at', { ascending: false }),
-    ctx.supabase
-      .from('gate_passes')
-      .select('id, student_id, reason, destination, status, entry_at, return_at, updated_at'),
-    ctx.supabase
-      .from('students')
-      .select('id, roll_no, department, profiles!user_id ( full_name )'),
+  // Run guard profile, logs, passes, and students+profiles JOIN in parallel (1 RTT total!)
+  const [ctxRes, logsRes, passesRes, stuRes] = await Promise.all([
+    dbQuery<{
+      role: string
+      full_name: string | null
+      email: string | null
+      phone: string | null
+      guard_row_id: string | null
+      guard_code: string | null
+      gate_name: string | null
+      shift: string | null
+    }>(
+      `SELECT p.role, p.full_name, p.email, p.phone,
+              g.id AS guard_row_id, g.guard_id AS guard_code, g.gate_name, g.shift
+       FROM public.profiles p
+       LEFT JOIN public.guards g ON g.user_id = p.id
+       WHERE p.id = $1 LIMIT 1`,
+      [authData.user.id]
+    ),
+    dbQuery<{
+      id: string
+      gate_pass_id: string
+      student_id: string
+      action: string
+      verification_result: string
+      remarks: string | null
+      scanned_at: string
+    }>(
+      `SELECT id, gate_pass_id, student_id, action, verification_result, remarks, scanned_at
+       FROM public.gate_logs
+       ORDER BY scanned_at DESC
+       LIMIT 200`
+    ),
+    dbQuery<{
+      id: string
+      student_id: string
+      reason: string
+      destination: string
+      status: string
+      entry_at: string | null
+      return_at: string | null
+      updated_at: string | null
+    }>(
+      `SELECT id, student_id, reason, destination, status, entry_at, return_at, updated_at
+       FROM public.gate_passes`
+    ),
+    dbQuery<{
+      id: string
+      roll_no: string | null
+      department: string | null
+      full_name: string | null
+    }>(
+      `SELECT s.id, s.roll_no, s.department, p.full_name
+       FROM public.students s
+       LEFT JOIN public.profiles p ON p.id = s.user_id`
+    ),
   ])
 
-  const logList = (logs || []) as Array<{
-    id: string
-    gate_pass_id: string
-    student_id: string
-    action: string
-    verification_result: string
-    remarks: string | null
-    scanned_at: string
-  }>
-  const passList = (passes || []) as Array<{
-    id: string
-    student_id?: string
-    reason?: string
-    destination?: string
-    status: string
-    entry_at?: string | null
-    return_at?: string | null
-    updated_at?: string | null
-  }>
+  const ctxRow = ctxRes.rows[0]
+  if (!ctxRow || ctxRow.role !== 'guard') {
+    return { error: 'Unauthorized: Gate Guard access required.' as const }
+  }
+  if (!ctxRow.guard_row_id) {
+    return { error: 'Gate Guard profile not found.' as const }
+  }
+
+  const logList = logsRes.rows
+  const passList = passesRes.rows
   const passMap = new Map(passList.map((p) => [p.id, p]))
-  const stuMap = new Map(
-    ((students || []) as Array<Record<string, unknown>>).map((s) => [String(s.id), s])
-  )
+  const stuMap = new Map(stuRes.rows.map((s) => [String(s.id), s]))
 
   // Ensure passes with gate timestamps (entry_at / return_at) are represented even if gate_logs lacked an entry
   const loggedPassIds = new Set(logList.map((l) => l.gate_pass_id))
@@ -494,15 +531,10 @@ export async function getGuardDashboardStats() {
   const enrichedLogs = uniqueLogs.slice(0, 50).map((l) => {
     const pass = passMap.get(l.gate_pass_id)
     const stu = stuMap.get(l.student_id)
-    const prof = stu
-      ? ((Array.isArray(stu.profiles) ? stu.profiles[0] : stu.profiles) as {
-          full_name?: string
-        } | null)
-      : null
     return {
       ...l,
       passCode: `GP_${l.gate_pass_id.slice(-6).toUpperCase()}`,
-      studentName: prof?.full_name || 'Student',
+      studentName: stu?.full_name || 'Student',
       rollNo: stu?.roll_no ? String(stu.roll_no) : '—',
       department: stu?.department ? String(stu.department) : '—',
       reason: pass?.reason || 'Gate Pass',
@@ -513,9 +545,18 @@ export async function getGuardDashboardStats() {
   return {
     success: true,
     data: {
-      guard: { ...ctx.guard, ...ctx.profile },
+      guard: {
+        id: ctxRow.guard_row_id,
+        guard_id: ctxRow.guard_code || '',
+        gate_name: ctxRow.gate_name || '',
+        shift: ctxRow.shift || '',
+        role: ctxRow.role,
+        full_name: ctxRow.full_name || 'Gate Guard',
+        email: ctxRow.email || '',
+        phone: ctxRow.phone,
+      },
       total_scans_today: scansToday,
-      total_logs: logList.length,
+      total_logs: uniqueLogs.length,
       approved_entries: approvedEntries,
       rejected_entries: rejectedEntries,
       currently_outside: currentlyOutside,
@@ -527,30 +568,42 @@ export async function getGuardDashboardStats() {
 }
 
 export async function getGuardLogs(filter: 'all' | 'entries' | 'exits' = 'all') {
-  const ctx = await requireGuardContext()
-  if ('error' in ctx) return { error: ctx.error }
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) return { error: 'Unauthorized' as const }
 
-  const [{ data: logs }, { data: passes }, { data: students }] = await Promise.all([
-    ctx.supabase
-      .from('gate_logs')
-      .select('id, gate_pass_id, student_id, guard_id, action, verification_result, remarks, scanned_at')
-      .order('scanned_at', { ascending: false }),
-    ctx.supabase
-      .from('gate_passes')
-      .select('id, reason, destination, pass_date, leaving_time, expected_return_time, status'),
-    ctx.supabase
-      .from('students')
-      .select('id, student_id, roll_no, department, profiles!user_id ( full_name )'),
+  // 1 single parallel RTT: verify guard + joined logs/passes/students/profiles
+  const [roleRes, logsRes] = await Promise.all([
+    dbQuery<{ role: string; guard_row_id: string | null }>(
+      `SELECT p.role, g.id AS guard_row_id
+       FROM public.profiles p
+       LEFT JOIN public.guards g ON g.user_id = p.id
+       WHERE p.id = $1 LIMIT 1`,
+      [authData.user.id]
+    ),
+    dbQuery<Record<string, unknown>>(
+      `SELECT l.id, l.gate_pass_id, l.student_id, l.guard_id, l.action,
+              l.verification_result, l.remarks, l.scanned_at,
+              gp.reason, gp.destination,
+              s.roll_no, s.department,
+              sp.full_name AS student_name
+       FROM public.gate_logs l
+       LEFT JOIN public.gate_passes gp ON gp.id = l.gate_pass_id
+       LEFT JOIN public.students s ON s.id = l.student_id
+       LEFT JOIN public.profiles sp ON sp.id = s.user_id
+       ORDER BY l.scanned_at DESC
+       LIMIT 200`
+    ),
   ])
 
-  const passMap = new Map(
-    ((passes || []) as Array<Record<string, unknown>>).map((p) => [String(p.id), p])
-  )
-  const stuMap = new Map(
-    ((students || []) as Array<Record<string, unknown>>).map((s) => [String(s.id), s])
-  )
+  const roleRow = roleRes.rows[0]
+  if (!roleRow || roleRow.role !== 'guard') {
+    return { error: 'Unauthorized: Gate Guard access required.' as const }
+  }
+  if (!roleRow.guard_row_id) {
+    return { error: 'Gate Guard profile not found.' as const }
+  }
 
-  const enriched = ((logs || []) as Array<Record<string, unknown>>)
+  const enriched = logsRes.rows
     .filter((log) => {
       if (filter === 'entries') return log.action === 'RETURN_APPROVED'
       if (filter === 'exits') {
@@ -558,30 +611,20 @@ export async function getGuardLogs(filter: 'all' | 'entries' | 'exits' = 'all') 
       }
       return true
     })
-    .map((log) => {
-      const pass = passMap.get(String(log.gate_pass_id))
-      const stu = stuMap.get(String(log.student_id))
-      const prof = stu
-        ? ((Array.isArray(stu.profiles) ? stu.profiles[0] : stu.profiles) as {
-            full_name?: string
-          } | null)
-        : null
-
-      return {
-        id: String(log.id),
-        gate_pass_id: String(log.gate_pass_id),
-        passCode: String(log.gate_pass_id).slice(0, 8).toUpperCase(),
-        action: String(log.action),
-        verification_result: String(log.verification_result),
-        remarks: log.remarks ? String(log.remarks) : null,
-        scanned_at: String(log.scanned_at),
-        studentName: prof?.full_name || 'Student',
-        rollNo: stu?.roll_no ? String(stu.roll_no) : '—',
-        department: stu?.department ? String(stu.department) : '—',
-        reason: pass?.reason ? String(pass.reason) : 'Gate Pass',
-        destination: pass?.destination ? String(pass.destination) : '—',
-      }
-    })
+    .map((log) => ({
+      id: String(log.id),
+      gate_pass_id: String(log.gate_pass_id),
+      passCode: String(log.gate_pass_id).slice(0, 8).toUpperCase(),
+      action: String(log.action),
+      verification_result: String(log.verification_result),
+      remarks: log.remarks ? String(log.remarks) : null,
+      scanned_at: String(log.scanned_at),
+      studentName: log.student_name ? String(log.student_name) : 'Student',
+      rollNo: log.roll_no ? String(log.roll_no) : '—',
+      department: log.department ? String(log.department) : '—',
+      reason: log.reason ? String(log.reason) : 'Gate Pass',
+      destination: log.destination ? String(log.destination) : '—',
+    }))
 
   return { success: true, data: enriched }
 }
