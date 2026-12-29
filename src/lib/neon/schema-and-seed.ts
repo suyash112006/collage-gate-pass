@@ -138,7 +138,11 @@ CREATE INDEX IF NOT EXISTS idx_gate_passes_student_id ON public.gate_passes(stud
 CREATE INDEX IF NOT EXISTS idx_gate_passes_tg_id ON public.gate_passes(tg_id);
 CREATE INDEX IF NOT EXISTS idx_gate_passes_status ON public.gate_passes(status);
 CREATE INDEX IF NOT EXISTS idx_gate_passes_qr_token ON public.gate_passes(qr_token);
+CREATE INDEX IF NOT EXISTS idx_gate_passes_created_at_desc ON public.gate_passes(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gate_passes_student_created ON public.gate_passes(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gate_passes_tg_status_created ON public.gate_passes(tg_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications(user_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON public.notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_gate_logs_gate_pass_id ON public.gate_logs(gate_pass_id);
 `
 

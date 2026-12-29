@@ -286,22 +286,15 @@ export async function getTgPendingRequests() {
     return { error: 'Unauthorized' }
   }
 
-  const { data: profileData, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .single()
+  const [{ data: profileData, error: profileError }, { data: tgData, error: tgError }] =
+    await Promise.all([
+      supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+      supabase.from('tgs').select('id').eq('user_id', authData.user.id).single(),
+    ])
 
   if (profileError || !profileData || profileData.role !== 'tg') {
     return { error: 'Unauthorized: Only Teacher Guardians can view assigned requests.' }
   }
-
-  // Authoritatively lookup TG ID from authenticated user
-  const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
 
   if (tgError || !tgData) {
     return { error: 'Teacher Guardian profile not found.' }
@@ -518,21 +511,15 @@ export async function getTgGatePassDetail(id: string) {
     return { error: 'Unauthorized' }
   }
 
-  const { data: profileData, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .single()
+  const [{ data: profileData, error: profileError }, { data: tgData, error: tgError }] =
+    await Promise.all([
+      supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+      supabase.from('tgs').select('id').eq('user_id', authData.user.id).single(),
+    ])
 
   if (profileError || !profileData || profileData.role !== 'tg') {
     return { error: 'Unauthorized: Only Teacher Guardians can view this.' }
   }
-
-  const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
 
   if (tgError || !tgData) {
     return { error: 'Teacher Guardian profile not found.' }
@@ -590,21 +577,15 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
     return { error: 'Unauthorized' }
   }
 
-  const { data: profileData, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .single()
+  const [{ data: profileData, error: profileError }, { data: tgData, error: tgError }] =
+    await Promise.all([
+      supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+      supabase.from('tgs').select('id').eq('user_id', authData.user.id).single(),
+    ])
 
   if (profileError || !profileData || profileData.role !== 'tg') {
     return { error: 'Unauthorized: Only Teacher Guardians can review requests.' }
   }
-
-  const { data: tgData, error: tgError } = await supabase
-    .from('tgs')
-    .select('id')
-    .eq('user_id', authData.user.id)
-    .single()
 
   if (tgError || !tgData) {
     return { error: 'Teacher Guardian profile not found.' }

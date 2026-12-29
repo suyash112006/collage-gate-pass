@@ -34,7 +34,7 @@ export async function getNotifications() {
 
   const { data: notifications, error } = await supabase
     .from('notifications')
-    .select('*')
+    .select('id, user_id, student_id, gate_pass_id, type, title, message, is_read, read_at, created_at')
     .eq('user_id', authData.user.id)
     .order('created_at', { ascending: false })
     .limit(50)
