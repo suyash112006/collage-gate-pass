@@ -1,7 +1,9 @@
 'use server'
 
+import crypto from 'node:crypto'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { validatePasswordStrength } from '@/lib/neon/auth'
 import { revalidatePath } from 'next/cache'
 
 export async function addStudentByStaff(formData: FormData) {
@@ -13,7 +15,13 @@ export async function addStudentByStaff(formData: FormData) {
   const division = (formData.get('division') as string)?.trim() || 'A'
   const phone = (formData.get('phone') as string)?.trim() || null
   const email = (formData.get('email') as string)?.trim().toLowerCase()
-  const password = (formData.get('password') as string) || 'Demo@1234'
+  const suppliedPassword = (formData.get('password') as string)?.trim()
+  const password = suppliedPassword || crypto.randomBytes(12).toString('base64url')
+
+  if (suppliedPassword) {
+    const pwdErr = validatePasswordStrength(suppliedPassword)
+    if (pwdErr) return { error: pwdErr }
+  }
 
   if (!fullName || !studentId || !rollNo || !department || !email || !email.includes('@')) {
     return { error: 'Please fill in all required student fields with a valid email.' }
@@ -135,23 +143,52 @@ export async function getStaffStudentRecord(studentId: string) {
     return { error: 'Unauthorized: Staff access required.' as const }
   }
 
+  let scopedTgId: string | null = null
+  let scopedDept: string | null = null
+
+  if (profile.role === 'tg') {
+    const { data: tgRow } = await supabase
+      .from('tgs')
+      .select('id')
+      .eq('user_id', authData.user.id)
+      .single()
+    if (!tgRow) return { error: 'Teacher Guardian profile not found.' as const }
+    scopedTgId = tgRow.id
+  } else {
+    const { data: hodRow } = await supabase
+      .from('hods')
+      .select('department')
+      .eq('user_id', authData.user.id)
+      .single()
+    if (!hodRow) return { error: 'HOD profile not found.' as const }
+    scopedDept = hodRow.department
+  }
+
+  let studentQuery = supabase
+    .from('students')
+    .select(`
+      id,
+      tg_id,
+      student_id,
+      roll_no,
+      department,
+      year,
+      division,
+      status,
+      created_at,
+      profiles!user_id ( full_name, email, phone ),
+      tgs ( teacher_id, department, profiles ( full_name ) )
+    `)
+    .eq('id', studentId)
+
+  if (scopedTgId) {
+    studentQuery = studentQuery.eq('tg_id', scopedTgId)
+  } else if (scopedDept) {
+    studentQuery = studentQuery.eq('department', scopedDept)
+  }
+
   const [{ data: student, error: stuErr }, { data: passes, error: passErr }] = await Promise.all([
-    supabase
-      .from('students')
-      .select(`
-        id,
-        student_id,
-        roll_no,
-        department,
-        year,
-        division,
-        status,
-        created_at,
-        profiles!user_id ( full_name, email, phone ),
-        tgs ( teacher_id, department, profiles ( full_name ) )
-      `)
-      .eq('id', studentId)
-      .single(),
+    studentQuery.single(),
     supabase
       .from('gate_passes')
       .select('id, reason, destination, pass_date, return_date, leaving_time, expected_return_time, status, created_at')
@@ -160,7 +197,7 @@ export async function getStaffStudentRecord(studentId: string) {
   ])
 
   if (stuErr || !student) {
-    return { error: 'Student record not found.' as const }
+    return { error: 'Student record not found or outside your authorized scope.' as const }
   }
   if (passErr) {
     return { error: 'Failed to load student gate passes.' as const }

@@ -11,6 +11,16 @@ export async function getTgPassLimits() {
     return { error: 'Unauthorized' as const }
   }
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', authData.user.id)
+    .single()
+
+  if (!profile || profile.role !== 'tg') {
+    return { error: 'Unauthorized: Teacher Guardian access required.' as const }
+  }
+
   const { data: tg, error } = await supabase
     .from('tgs')
     .select('id, monthly_pass_limit, semester_pass_limit')

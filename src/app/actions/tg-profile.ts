@@ -11,41 +11,35 @@ export async function updateTgProfile(formData: FormData) {
     return { error: "Authentication required" }
   }
 
-  const phone = formData.get("phone") as string
-  const full_name = formData.get("full_name") as string
+  const { data: profileRow, error: roleError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", authData.user.id)
+    .single()
+
+  if (roleError || !profileRow || profileRow.role !== "tg") {
+    return { error: "Unauthorized: Teacher Guardian access required." }
+  }
+
+  const phoneRaw = formData.get("phone")
+  const fullNameRaw = formData.get("full_name")
 
   try {
-    if (phone !== null || full_name !== null) {
-      const updateData: { phone?: string; full_name?: string } = {}
-      if (phone !== null) updateData.phone = phone
-      if (full_name !== null) updateData.full_name = full_name
-
-      if (Object.keys(updateData).length > 0) {
-        const { error: profileError } = await supabase
-          .from("profiles")
-          .update(updateData)
-          .eq("id", authData.user.id)
-        
-        if (profileError) throw profileError
-      }
+    // Only allow TGs to update non-identity contact fields (full_name, phone).
+    // Institutional identifiers (teacher_id, department) are administrator-managed.
+    const updateData: { phone?: string; full_name?: string } = {}
+    if (typeof phoneRaw === "string") updateData.phone = phoneRaw.trim()
+    if (typeof fullNameRaw === "string" && fullNameRaw.trim()) {
+      updateData.full_name = fullNameRaw.trim()
     }
 
-    const teacher_id = formData.get("teacher_id") as string
-    const department = formData.get("department") as string
+    if (Object.keys(updateData).length > 0) {
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update(updateData)
+        .eq("id", authData.user.id)
 
-    if (teacher_id !== null || department !== null) {
-      const tgUpdate: { teacher_id?: string; department?: string } = {}
-      if (teacher_id !== null) tgUpdate.teacher_id = teacher_id
-      if (department !== null) tgUpdate.department = department
-
-      if (Object.keys(tgUpdate).length > 0) {
-        const { error: tgError } = await supabase
-          .from("tgs")
-          .update(tgUpdate)
-          .eq("user_id", authData.user.id)
-        
-        if (tgError) throw tgError
-      }
+      if (profileError) throw profileError
     }
 
     revalidatePath("/tg/profile")

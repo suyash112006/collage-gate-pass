@@ -99,7 +99,7 @@ export async function getHodDashboardStats() {
     return { error: 'HOD profile not found.' as const }
   }
 
-  const deptPasses = passRes.rows.map((r) => ({
+  const allDeptPasses = passRes.rows.map((r) => ({
     id: String(r.id),
     reason: String(r.reason ?? ''),
     destination: String(r.destination ?? ''),
@@ -130,6 +130,9 @@ export async function getHodDashboardStats() {
         }
       : null,
   }))
+  const deptPasses = ctxRow.hod_dept
+    ? allDeptPasses.filter((p) => p.students?.department === ctxRow.hod_dept)
+    : allDeptPasses
 
   const todayIso = new Date().toISOString().slice(0, 10)
   const pendingList = deptPasses.filter((p) => PENDING_HOD_STATUSES.has(p.status))
@@ -169,8 +172,8 @@ export async function getHodGatePasses(filter: 'all' | 'pending' | 'approved' | 
 
   // 1 single parallel RTT: verify HOD + fetch joined passes
   const [roleRes, passRes] = await Promise.all([
-    dbQuery<{ role: string; hod_row_id: string | null }>(
-      `SELECT p.role, h.id AS hod_row_id
+    dbQuery<{ role: string; hod_row_id: string | null; hod_dept: string | null }>(
+      `SELECT p.role, h.id AS hod_row_id, h.department AS hod_dept
        FROM public.profiles p
        LEFT JOIN public.hods h ON h.user_id = p.id
        WHERE p.id = $1 LIMIT 1`,
@@ -202,7 +205,7 @@ export async function getHodGatePasses(filter: 'all' | 'pending' | 'approved' | 
     return { error: 'HOD profile not found.' as const }
   }
 
-  const deptPasses = passRes.rows.map((r) => ({
+  const deptPassesAll = passRes.rows.map((r) => ({
     id: String(r.id),
     reason: String(r.reason ?? ''),
     destination: String(r.destination ?? ''),
@@ -234,6 +237,9 @@ export async function getHodGatePasses(filter: 'all' | 'pending' | 'approved' | 
         }
       : null,
   }))
+  const deptPasses = roleRow.hod_dept
+    ? deptPassesAll.filter((p) => p.students?.department === roleRow.hod_dept)
+    : deptPassesAll
 
   const filtered = deptPasses.filter((p) => {
     if (filter === 'pending') return PENDING_HOD_STATUSES.has(p.status)
@@ -293,6 +299,11 @@ export async function getHodGatePassDetail(id: string) {
     return { error: 'Gate pass not found.' }
   }
 
+  const stu = Array.isArray(pass.students) ? pass.students[0] : pass.students
+  if (ctx.hod.department && stu && (stu as { department?: string }).department !== ctx.hod.department) {
+    return { error: 'Unauthorized: Gate pass belongs to another department.' }
+  }
+
   return { success: true, data: pass }
 }
 
@@ -324,7 +335,7 @@ export async function reviewHodGatePass(
   const sanitizedRemark = remark && remark.trim().length > 0 ? remark.trim() : null
   const qrToken =
     decision === 'approve'
-      ? `GP-${passId.slice(0, 6).toUpperCase()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`
+      ? `GP-${crypto.randomBytes(16).toString('hex').toUpperCase()}`
       : null
 
   const updatePayload =
@@ -348,14 +359,30 @@ export async function reviewHodGatePass(
           updated_at: nowIso,
         }
 
-  const { error: updateErr } = await ctx.supabase
+  // Verify student belongs to this HOD's department before updating
+  const deptCheckRes = await dbQuery<{ department: string }>(
+    'SELECT department FROM public.students WHERE id = $1 LIMIT 1',
+    [existing.student_id]
+  )
+  const deptCheckRow = deptCheckRes.rows[0]
+  if (!deptCheckRow || (ctx.hod.department && deptCheckRow.department !== ctx.hod.department)) {
+    return { error: 'Unauthorized: You can only review gate passes for your own department.' }
+  }
+
+  // Atomic status transition: only update if still in a TG-approved pending-HOD state
+  const { data: updatedRows, error: updateErr } = await ctx.supabase
     .from('gate_passes')
     .update(updatePayload)
     .eq('id', passId)
+    .in('status', ['TG_APPROVED', 'PENDING_HOD'])
+    .select('id')
 
   if (updateErr) {
     console.error('reviewHodGatePass update error:', updateErr)
     return { error: 'Failed to update gate pass status.' }
+  }
+  if (!updatedRows || updatedRows.length === 0) {
+    return { error: 'This gate pass has already been reviewed or is not awaiting HOD approval.' }
   }
 
   // Notify student
@@ -443,7 +470,12 @@ export async function getHodDepartmentData() {
       .select('id, status, pass_date, created_at, student_id'),
   ])
 
-  const studentList = (students || []) as Array<Record<string, unknown>>
+  const studentList = ((students || []) as Array<Record<string, unknown>>).filter(
+    (s) => !ctx.hod.department || String(s.department || '') === ctx.hod.department
+  )
+  const tgList = ((tgs || []) as Array<Record<string, unknown>>).filter(
+    (t) => !ctx.hod.department || String(t.department || '') === ctx.hod.department
+  )
   const studentIds = new Set(studentList.map((s) => String(s.id)))
   const deptPasses = ((passes || []) as Array<{ id: string; status: string; created_at: string; student_id: string }>).filter(
     (p) => studentIds.has(p.student_id)
@@ -454,7 +486,7 @@ export async function getHodDepartmentData() {
     data: {
       hod: { ...ctx.hod, ...ctx.profile },
       students: studentList,
-      tgs: tgs || [],
+      tgs: tgList,
       passes: deptPasses,
     },
   }
@@ -497,6 +529,9 @@ export async function getHodTgRecord(tgId: string) {
 
   if (tgErr || !tg) {
     return { error: 'Teacher Guardian record not found.' }
+  }
+  if (ctx.hod.department && (tg as { department?: string }).department !== ctx.hod.department) {
+    return { error: 'Unauthorized: Teacher Guardian belongs to another department.' }
   }
 
   return {

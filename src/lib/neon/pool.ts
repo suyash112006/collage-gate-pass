@@ -1,4 +1,5 @@
 import { Pool, type QueryResult, type QueryResultRow } from 'pg'
+import { SUPABASE_ROOT_CA_PEM } from './supabase-ca'
 
 declare global {
   var __dbPool: Pool | undefined
@@ -13,14 +14,17 @@ function getConnectionConfig() {
   const isSupabasePooler =
     rawUrl.includes('pooler.supabase.com') || rawUrl.includes('supabase.co')
 
-  // Strip sslmode from query string when supplying explicit pg ssl config
-  // so Supabase Transaction Pooler certificates verify reliably on serverless.
+  // Configure verified TLS for Supabase Pooler connections using the pinned
+  // Supabase Root 2021 CA (overridable via SUPABASE_DB_CA_CERT env var).
   if (isSupabasePooler) {
     const u = new URL(rawUrl)
+    const caCert = process.env.SUPABASE_DB_CA_CERT
+      ? process.env.SUPABASE_DB_CA_CERT.replace(/\\n/g, '\n')
+      : SUPABASE_ROOT_CA_PEM
     u.searchParams.delete('sslmode')
     return {
       connectionString: u.toString(),
-      ssl: { rejectUnauthorized: false },
+      ssl: { ca: caCert, rejectUnauthorized: true },
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,

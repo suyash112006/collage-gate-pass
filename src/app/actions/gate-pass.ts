@@ -600,7 +600,7 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
   const sanitizedRemark = remark && remark.trim().length > 0 ? remark.trim() : null
   const nextStatus = status === 'approved' ? 'PENDING_HOD' : 'TG_REJECTED'
 
-  // Atomic Update: Enforces that exactly this TG owns it.
+  // Atomic Update: Enforces that exactly this TG owns it AND it is still pending TG review.
   const { data: updateData, error: updateError } = await supabase
     .from('gate_passes')
     .update({ 
@@ -610,6 +610,7 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
     })
     .eq('id', passId)
     .eq('tg_id', tgData.id)
+    .in('status', ['pending', 'PENDING_TG'])
     .select('id')
 
   if (updateError) {

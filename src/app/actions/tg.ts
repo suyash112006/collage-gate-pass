@@ -1,8 +1,32 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+
+async function requireTgContext() {
+  const supabase = await createClient()
+  const { data: authData, error: authError } = await getAuthUser()
+  if (authError || !authData.user) {
+    return { error: 'Unauthorized: Please sign in.' as const }
+  }
+
+  const [{ data: profile, error: profileError }, { data: tgRecord, error: tgError }] =
+    await Promise.all([
+      supabase.from('profiles').select('role').eq('id', authData.user.id).single(),
+      supabase.from('tgs').select('id').eq('user_id', authData.user.id).single(),
+    ])
+
+  if (profileError || !profile || profile.role !== 'tg') {
+    return { error: 'Unauthorized: Teacher Guardian access required.' as const }
+  }
+
+  if (tgError || !tgRecord) {
+    return { error: 'Teacher Guardian profile not found.' as const }
+  }
+
+  return { supabase, user: authData.user, tg: tgRecord }
+}
 
 async function notifyStudent(studentId: string, type: string, title: string, message: string) {
   const adminClient = createAdminClient();
@@ -28,19 +52,28 @@ async function notifyStudent(studentId: string, type: string, title: string, mes
   }
 }
 
-// Note: RLS ensures TGs can only update their own students (WHERE tg_id = their_tg_id)
-
 export async function approveStudent(studentId: string) {
-  const supabase = await createClient()
+  if (!studentId || typeof studentId !== 'string') {
+    return { error: 'Invalid student ID.' }
+  }
 
-  const { error } = await supabase
+  const ctx = await requireTgContext()
+  if ('error' in ctx) return { error: ctx.error }
+
+  const { data: updated, error } = await ctx.supabase
     .from('students')
     .update({ status: 'APPROVED' })
     .eq('id', studentId)
+    .eq('tg_id', ctx.tg.id)
+    .select('id')
 
   if (error) {
     console.error('Error approving student:', error)
     return { error: 'Failed to approve student.' }
+  }
+
+  if (!updated || updated.length === 0) {
+    return { error: 'Student not found or not assigned to you.' }
   }
 
   await notifyStudent(studentId, 'account_approved', 'Account Approved', 'Your Teacher Guardian has approved your account. You can now access the Student Portal.');
@@ -51,16 +84,27 @@ export async function approveStudent(studentId: string) {
 }
 
 export async function declineStudent(studentId: string) {
-  const supabase = await createClient()
+  if (!studentId || typeof studentId !== 'string') {
+    return { error: 'Invalid student ID.' }
+  }
 
-  const { error } = await supabase
+  const ctx = await requireTgContext()
+  if ('error' in ctx) return { error: ctx.error }
+
+  const { data: updated, error } = await ctx.supabase
     .from('students')
     .update({ status: 'DECLINED' })
     .eq('id', studentId)
+    .eq('tg_id', ctx.tg.id)
+    .select('id')
 
   if (error) {
     console.error('Error declining student:', error)
     return { error: 'Failed to decline student.' }
+  }
+
+  if (!updated || updated.length === 0) {
+    return { error: 'Student not found or not assigned to you.' }
   }
 
   await notifyStudent(studentId, 'account_declined', 'Request Declined', 'Your Teacher Guardian has declined your account request.');
@@ -71,23 +115,33 @@ export async function declineStudent(studentId: string) {
 }
 
 export async function blockStudent(studentId: string) {
-  const supabase = await createClient()
+  if (!studentId || typeof studentId !== 'string') {
+    return { error: 'Invalid student ID.' }
+  }
 
-  const { error, data: studentData } = await supabase
+  const ctx = await requireTgContext()
+  if ('error' in ctx) return { error: ctx.error }
+
+  const { error, data: updatedRows } = await ctx.supabase
     .from('students')
     .update({ status: 'BLOCKED' })
     .eq('id', studentId)
+    .eq('tg_id', ctx.tg.id)
     .select('user_id')
-    .single()
 
   if (error) {
     console.error('Error blocking student:', error)
     return { error: 'Failed to block student.' }
   }
 
+  const studentData = updatedRows?.[0]
+  if (!studentData) {
+    return { error: 'Student not found or not assigned to you.' }
+  }
+
   // Revoke all active sessions so the student is immediately blocked
   // and will be forced to log in again if later unblocked.
-  if (studentData?.user_id) {
+  if (studentData.user_id) {
     const adminClient = createAdminClient()
     if (typeof adminClient.auth?.admin?.signOut === 'function') {
       await adminClient.auth.admin.signOut(studentData.user_id, 'global')
@@ -102,16 +156,27 @@ export async function blockStudent(studentId: string) {
 }
 
 export async function unblockStudent(studentId: string) {
-  const supabase = await createClient()
+  if (!studentId || typeof studentId !== 'string') {
+    return { error: 'Invalid student ID.' }
+  }
 
-  const { error } = await supabase
+  const ctx = await requireTgContext()
+  if ('error' in ctx) return { error: ctx.error }
+
+  const { data: updated, error } = await ctx.supabase
     .from('students')
     .update({ status: 'APPROVED' })
     .eq('id', studentId)
+    .eq('tg_id', ctx.tg.id)
+    .select('id')
 
   if (error) {
     console.error('Error unblocking student:', error)
     return { error: 'Failed to unblock student.' }
+  }
+
+  if (!updated || updated.length === 0) {
+    return { error: 'Student not found or not assigned to you.' }
   }
 
   await notifyStudent(studentId, 'account_unblocked', 'Account Unblocked', 'Your student account has been unblocked. Please log in again to continue.');

@@ -629,33 +629,23 @@ export async function createNeonClient() {
         const session = verifySessionToken(token)
         if (!session) return { data: { user: null }, error: null }
 
-        // Fast path: signed cookie already carries verified uid, role, email, fullName (0 DB round-trips)
-        if (session.email && session.fullName) {
-          return {
-            data: {
-              user: toAuthUser({
-                id: session.uid,
-                email: session.email,
-                full_name: session.fullName,
-                role: session.role,
-              }),
-            },
-            error: null,
-          }
-        }
-
-        await ensureNeonSchemaAndSeed()
+        // Verify user still exists and token_version has not been revoked
         const res = await dbQuery<{
           id: string
           email: string
           full_name: string
           role: string
+          token_version: number
         }>(
-          'SELECT id, email, full_name, role FROM public.users WHERE id = $1 LIMIT 1',
+          'SELECT id, email, full_name, role, COALESCE(token_version, 0) AS token_version FROM public.users WHERE id = $1 LIMIT 1',
           [session.uid]
         )
         const user = res.rows[0]
-        return { data: { user: user ? toAuthUser(user) : null }, error: null }
+        if (!user) return { data: { user: null }, error: null }
+        if ((session.tv ?? 0) !== Number(user.token_version ?? 0)) {
+          return { data: { user: null }, error: null }
+        }
+        return { data: { user: toAuthUser(user) }, error: null }
       },
 
       signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
@@ -667,8 +657,9 @@ export async function createNeonClient() {
           password_hash: string
           full_name: string
           role: 'student' | 'tg' | 'hod' | 'guard'
+          token_version: number
         }>(
-          'SELECT id, email, password_hash, full_name, role FROM public.users WHERE LOWER(email) = $1 LIMIT 1',
+          'SELECT id, email, password_hash, full_name, role, COALESCE(token_version, 0) AS token_version FROM public.users WHERE LOWER(email) = $1 LIMIT 1',
           [normalized]
         )
         const user = res.rows[0]
@@ -679,10 +670,18 @@ export async function createNeonClient() {
           }
         }
 
-        const token = signSessionToken(user.id, user.role, user.email, user.full_name)
+        const token = signSessionToken(
+          user.id,
+          user.role,
+          user.email,
+          user.full_name,
+          60 * 60 * 24 * 7,
+          Number(user.token_version ?? 0)
+        )
         try {
           cookieStore.set(NEON_AUTH_COOKIE, token, {
             httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
             path: '/',
             maxAge: 60 * 60 * 24 * 7,
@@ -726,15 +725,16 @@ export async function createNeonClient() {
         const passwordHash = hashPassword(password)
 
         await dbQuery(
-          `INSERT INTO public.users (id, email, password_hash, role, full_name)
-           VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO public.users (id, email, password_hash, role, full_name, token_version)
+           VALUES ($1, $2, $3, $4, $5, 0)`,
           [id, normalized, passwordHash, role, fullName]
         )
 
-        const token = signSessionToken(id, role, normalized, fullName)
+        const token = signSessionToken(id, role, normalized, fullName, 60 * 60 * 24 * 7, 0)
         try {
           cookieStore.set(NEON_AUTH_COOKIE, token, {
             httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
             path: '/',
             maxAge: 60 * 60 * 24 * 7,
@@ -755,6 +755,14 @@ export async function createNeonClient() {
 
       signOut: async () => {
         try {
+          const token = cookieStore.get(NEON_AUTH_COOKIE)?.value
+          const session = verifySessionToken(token)
+          if (session?.uid) {
+            await dbQuery(
+              'UPDATE public.users SET token_version = COALESCE(token_version, 0) + 1, updated_at = now() WHERE id = $1',
+              [session.uid]
+            )
+          }
           cookieStore.delete(NEON_AUTH_COOKIE)
         } catch {
           // ignore
@@ -766,7 +774,13 @@ export async function createNeonClient() {
         _email: string,
         _options?: { redirectTo?: string }
       ): Promise<{ data: Record<string, unknown>; error: { message: string } | null }> => {
-        return { data: {}, error: null }
+        return {
+          data: {},
+          error: {
+            message:
+              'Email password reset is not configured on this server. Please contact your Teacher Guardian or HOD administrator.',
+          },
+        }
       },
 
       updateUser: async ({ password, email }: { password?: string; email?: string }) => {
@@ -777,7 +791,7 @@ export async function createNeonClient() {
 
         if (password) {
           await dbQuery(
-            'UPDATE public.users SET password_hash = $1, updated_at = now() WHERE id = $2',
+            'UPDATE public.users SET password_hash = $1, token_version = COALESCE(token_version, 0) + 1, updated_at = now() WHERE id = $2',
             [hashPassword(password), session.uid]
           )
         }
@@ -846,7 +860,13 @@ export function createNeonAdminClient() {
           await dbQuery('DELETE FROM public.users WHERE id = $1', [id])
           return { data: {}, error: null }
         },
-        signOut: async (_id?: string, _scope?: string) => {
+        signOut: async (id?: string, _scope?: string) => {
+          if (id) {
+            await dbQuery(
+              'UPDATE public.users SET token_version = COALESCE(token_version, 0) + 1, updated_at = now() WHERE id = $1',
+              [id]
+            )
+          }
           return { data: {}, error: null }
         },
       },

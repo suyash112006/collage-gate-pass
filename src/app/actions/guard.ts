@@ -148,55 +148,88 @@ export async function verifyGatePassQr(rawInput: string) {
   if ('error' in ctx) return { error: ctx.error }
 
   const token = extractLookupToken(rawInput)
-  if (!token) {
+  if (!token || token.length < 8) {
     return { error: 'Please scan a QR code or enter a valid Pass ID / token.' }
   }
 
-  const { data: allPasses, error } = await ctx.supabase
-    .from('gate_passes')
-    .select(`
-      id,
-      student_id,
-      reason,
-      destination,
-      pass_date,
-      return_date,
-      leaving_time,
-      expected_return_time,
-      status,
-      qr_token,
-      entry_at,
-      return_at,
-      students (
-        id,
-        user_id,
-        student_id,
-        roll_no,
-        department,
-        year,
-        division,
-        profiles ( full_name, phone )
-      )
-    `)
-
-  if (error) {
-    console.error('verifyGatePassQr error:', error)
-    return { error: 'Failed to query gate pass records.' }
-  }
-
-  const list = (allPasses || []) as unknown as PassRecord[]
-  const lowerToken = token.toLowerCase()
-  const cleanPassCode = lowerToken.startsWith('gp_') ? lowerToken.slice(3) : lowerToken
-  const matched = list.find(
-    (p) =>
-      p.id.toLowerCase() === lowerToken ||
-      p.id.slice(0, 8).toLowerCase() === lowerToken ||
-      p.id.slice(-6).toLowerCase() === cleanPassCode ||
-      (p.qr_token && p.qr_token.toLowerCase() === lowerToken)
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)
+  const res = await dbQuery<{
+    id: string
+    student_id: string
+    reason: string
+    destination: string
+    pass_date: string
+    return_date: string
+    leaving_time: string
+    expected_return_time: string
+    status: string
+    qr_token: string | null
+    entry_at: string | null
+    return_at: string | null
+    stu_id: string | null
+    stu_user_id: string | null
+    stu_code: string | null
+    stu_roll: string | null
+    stu_dept: string | null
+    stu_year: string | null
+    stu_div: string | null
+    stu_name: string | null
+    stu_phone: string | null
+  }>(
+    isUuid
+      ? `SELECT gp.id, gp.student_id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+                gp.leaving_time, gp.expected_return_time, gp.status, gp.qr_token, gp.entry_at, gp.return_at,
+                s.id AS stu_id, s.user_id AS stu_user_id, s.student_id AS stu_code,
+                s.roll_no AS stu_roll, s.department AS stu_dept, s.year AS stu_year, s.division AS stu_div,
+                p.full_name AS stu_name, p.phone AS stu_phone
+         FROM public.gate_passes gp
+         LEFT JOIN public.students s ON s.id = gp.student_id
+         LEFT JOIN public.profiles p ON p.id = s.user_id
+         WHERE gp.id = $1::uuid OR LOWER(gp.qr_token) = LOWER($2)
+         LIMIT 1`
+      : `SELECT gp.id, gp.student_id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
+                gp.leaving_time, gp.expected_return_time, gp.status, gp.qr_token, gp.entry_at, gp.return_at,
+                s.id AS stu_id, s.user_id AS stu_user_id, s.student_id AS stu_code,
+                s.roll_no AS stu_roll, s.department AS stu_dept, s.year AS stu_year, s.division AS stu_div,
+                p.full_name AS stu_name, p.phone AS stu_phone
+         FROM public.gate_passes gp
+         LEFT JOIN public.students s ON s.id = gp.student_id
+         LEFT JOIN public.profiles p ON p.id = s.user_id
+         WHERE LOWER(gp.qr_token) = LOWER($1)
+         LIMIT 1`,
+    isUuid ? [token, token] : [token]
   )
 
-  if (!matched) {
+  const row = res.rows[0]
+  if (!row) {
     return { error: `No gate pass found matching "${token}".` }
+  }
+
+  const matched: PassRecord = {
+    id: row.id,
+    student_id: row.student_id,
+    reason: row.reason,
+    destination: row.destination,
+    pass_date: String(row.pass_date ?? '').slice(0, 10),
+    return_date: String(row.return_date ?? '').slice(0, 10),
+    leaving_time: row.leaving_time,
+    expected_return_time: row.expected_return_time,
+    status: row.status,
+    qr_token: row.qr_token,
+    entry_at: row.entry_at,
+    return_at: row.return_at,
+    students: row.stu_id
+      ? {
+          id: row.stu_id,
+          user_id: row.stu_user_id || '',
+          student_id: row.stu_code || 'N/A',
+          roll_no: row.stu_roll || 'N/A',
+          department: row.stu_dept || 'N/A',
+          year: row.stu_year || '',
+          division: row.stu_div || '',
+          profiles: { full_name: row.stu_name || 'Unknown Student', phone: row.stu_phone },
+        }
+      : null,
   }
 
   const evaluation = evaluatePassVerification(matched)
@@ -279,12 +312,7 @@ export async function recordGuardAction(
   const nowIso = new Date().toISOString()
 
   if (action === 'ENTRY_APPROVED') {
-    if (!['QR_GENERATED', 'HOD_APPROVED', 'APPROVED'].includes(upper)) {
-      return {
-        error: 'Duplicate or invalid exit blocked: pass is not in an active QR-ready state.',
-      }
-    }
-    const { error: updErr } = await ctx.supabase
+    const { data: updated, error: updErr } = await ctx.supabase
       .from('gate_passes')
       .update({
         status: 'OUTSIDE_CAMPUS',
@@ -292,15 +320,17 @@ export async function recordGuardAction(
         updated_at: nowIso,
       })
       .eq('id', passId)
+      .in('status', ['QR_GENERATED', 'HOD_APPROVED', 'APPROVED', 'approved'])
+      .select('id')
 
     if (updErr) return { error: 'Failed to record campus exit.' }
-  } else if (action === 'RETURN_APPROVED') {
-    if (!['OUTSIDE_CAMPUS', 'ENTRY_APPROVED'].includes(upper)) {
+    if (!updated || updated.length === 0) {
       return {
-        error: 'Duplicate or invalid return blocked: student has not exited campus on this pass.',
+        error: 'Duplicate or invalid exit blocked: pass is not in an active QR-ready state.',
       }
     }
-    const { error: updErr } = await ctx.supabase
+  } else if (action === 'RETURN_APPROVED') {
+    const { data: updated, error: updErr } = await ctx.supabase
       .from('gate_passes')
       .update({
         status: 'COMPLETED',
@@ -308,19 +338,30 @@ export async function recordGuardAction(
         updated_at: nowIso,
       })
       .eq('id', passId)
+      .in('status', ['OUTSIDE_CAMPUS', 'ENTRY_APPROVED'])
+      .select('id')
 
     if (updErr) return { error: 'Failed to record campus return.' }
-  } else if (action === 'ENTRY_DECLINED') {
-    if (['COMPLETED', 'RETURN_APPROVED'].includes(upper)) {
-      return { error: 'Pass is already completed.' }
+    if (!updated || updated.length === 0) {
+      return {
+        error: 'Duplicate or invalid return blocked: student has not exited campus on this pass.',
+      }
     }
-    await ctx.supabase
+  } else if (action === 'ENTRY_DECLINED') {
+    const { data: updated, error: updErr } = await ctx.supabase
       .from('gate_passes')
       .update({
         status: 'EXPIRED',
         updated_at: nowIso,
       })
       .eq('id', passId)
+      .in('status', ['QR_GENERATED', 'HOD_APPROVED', 'APPROVED', 'approved'])
+      .select('id')
+
+    if (updErr) return { error: 'Failed to decline exit.' }
+    if (!updated || updated.length === 0) {
+      return { error: 'Pass is already completed or cannot be declined.' }
+    }
   }
 
   await ctx.supabase.from('gate_logs').insert({

@@ -6,11 +6,9 @@ import { revalidatePath } from 'next/cache'
 export async function updateHodProfile(formData: FormData) {
   const fullName = (formData.get('full_name') as string)?.trim()
   const phone = (formData.get('phone') as string)?.trim() || null
-  const hodId = (formData.get('hod_id') as string)?.trim()
-  const department = (formData.get('department') as string)?.trim()
 
-  if (!fullName || !hodId || !department) {
-    return { error: 'Full name, HOD ID, and department are required.' }
+  if (!fullName) {
+    return { error: 'Full name is required.' }
   }
 
   const supabase = await createClient()
@@ -29,18 +27,14 @@ export async function updateHodProfile(formData: FormData) {
     return { error: 'Only HOD accounts can update this profile.' }
   }
 
-  const [{ error: profErr }, { error: hodErr }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .update({ full_name: fullName, phone })
-      .eq('id', authData.user.id),
-    supabase
-      .from('hods')
-      .update({ hod_id: hodId, department })
-      .eq('user_id', authData.user.id),
-  ])
+  // Only allow HODs to update contact fields (full_name, phone).
+  // Protected fields (hod_id, department) are immutable here to prevent cross-department escalation.
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({ full_name: fullName, phone })
+    .eq('id', authData.user.id)
 
-  if (profErr || hodErr) {
+  if (profErr) {
     return { error: 'Failed to update HOD profile.' }
   }
 
@@ -53,12 +47,9 @@ export async function updateHodProfile(formData: FormData) {
 export async function updateGuardProfile(formData: FormData) {
   const fullName = (formData.get('full_name') as string)?.trim()
   const phone = (formData.get('phone') as string)?.trim() || null
-  const guardId = (formData.get('guard_id') as string)?.trim()
-  const gateName = (formData.get('gate_name') as string)?.trim()
-  const shift = (formData.get('shift') as string)?.trim()
 
-  if (!fullName || !guardId || !gateName || !shift) {
-    return { error: 'Full name, Guard ID, gate name, and shift are required.' }
+  if (!fullName) {
+    return { error: 'Full name is required.' }
   }
 
   const supabase = await createClient()
@@ -77,18 +68,14 @@ export async function updateGuardProfile(formData: FormData) {
     return { error: 'Only Gate Guard accounts can update this profile.' }
   }
 
-  const [{ error: profErr }, { error: guardErr }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .update({ full_name: fullName, phone })
-      .eq('id', authData.user.id),
-    supabase
-      .from('guards')
-      .update({ guard_id: guardId, gate_name: gateName, shift })
-      .eq('user_id', authData.user.id),
-  ])
+  // Only allow Guards to update contact fields (full_name, phone).
+  // Protected duty fields (guard_id, gate_name, shift) are administrator-managed.
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({ full_name: fullName, phone })
+    .eq('id', authData.user.id)
 
-  if (profErr || guardErr) {
+  if (profErr) {
     return { error: 'Failed to update Gate Guard profile.' }
   }
 
