@@ -295,6 +295,7 @@ export function PortalShell({
                 return (
                   <Link
                     key={item.href}
+                    prefetch={true}
                     ref={(el) => {
                       topItemRefs.current[idx] = el
                     }}
@@ -490,6 +491,7 @@ export function PortalShell({
                 return (
                   <Link
                     key={item.href}
+                    prefetch={true}
                     ref={(el) => {
                       railItemRefs.current[idx] = el
                     }}
@@ -573,6 +575,7 @@ export function PortalShell({
                 return (
                   <Link
                     key={item.href}
+                    prefetch={true}
                     href={item.href}
                     onClick={() => {
                       if (item.href === pathname) {
