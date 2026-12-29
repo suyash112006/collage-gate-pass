@@ -1,7 +1,8 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
-import { Download, RefreshCw, Share, X } from "lucide-react"
+import { Bell, Download, RefreshCw, Share, X } from "lucide-react"
+import { checkPushSubscription, savePushSubscription } from "@/app/actions/push"
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -11,6 +12,17 @@ interface BeforeInstallPromptEvent extends Event {
 const INSTALL_DISMISS_KEY = "guardian_pwa_install_dismissed_at"
 const DISMISS_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 days
 
+const base64ToUint8Array = (base64: string) => {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4)
+  const b64 = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/")
+  const rawData = window.atob(b64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i)
+  }
+  return outputArray
+}
+
 export function PwaManager() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
@@ -18,6 +30,12 @@ export function PwaManager() {
   const [showIosHint, setShowIosHint] = useState(false)
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null)
   const [isUpdating, setIsUpdating] = useState(false)
+
+  // Notification check & popup state (checked on every refresh/reopen)
+  const [showNotifPrompt, setShowNotifPrompt] = useState(false)
+  const [notifDenied, setNotifDenied] = useState(false)
+  const [notifMessage, setNotifMessage] = useState<string | null>(null)
+  const [isEnablingNotif, setIsEnablingNotif] = useState(false)
 
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -53,9 +71,49 @@ export function PwaManager() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstall)
     window.addEventListener("appinstalled", handleAppInstalled)
 
-    // Service Worker registration + update detection (Mobile & PC)
+    // Check notification status on mount & whenever app is reopened/focused
+    const checkNotificationStatus = async (registration?: ServiceWorkerRegistration) => {
+      if (!window.isSecureContext || !("Notification" in window)) return
+
+      const perm = Notification.permission
+      if (perm === "default") {
+        setNotifDenied(false)
+        setShowNotifPrompt(true)
+        return
+      }
+
+      if (perm === "denied") {
+        setNotifDenied(true)
+        setShowNotifPrompt(true)
+        return
+      }
+
+      // Permission is granted — verify push subscription is still active
+      if (perm === "granted" && registration?.pushManager) {
+        try {
+          const sub = await registration.pushManager.getSubscription()
+          if (!sub) {
+            setNotifDenied(false)
+            setShowNotifPrompt(true)
+            return
+          }
+          const { subscribed } = await checkPushSubscription(sub.endpoint)
+          if (!subscribed) {
+            setNotifDenied(false)
+            setShowNotifPrompt(true)
+          } else {
+            setShowNotifPrompt(false)
+          }
+        } catch {
+          // Ignore transient offline errors
+        }
+      }
+    }
+
+    // Service Worker registration + update check + notification check
     let updateInterval: number | null = null
     let refreshing = false
+    let cleanupVisibility: (() => void) | null = null
 
     const handleControllerChange = () => {
       if (refreshing) return
@@ -69,7 +127,10 @@ export function PwaManager() {
       navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
         .then((registration) => {
-          // If an updated worker is already waiting
+          // Immediately check for updates AND notification status on refresh/open
+          registration.update().catch(() => {})
+          checkNotificationStatus(registration)
+
           if (registration.waiting && navigator.serviceWorker.controller) {
             setWaitingWorker(registration.waiting)
           }
@@ -87,7 +148,7 @@ export function PwaManager() {
             })
           })
 
-          // Proactively check for new app deployments every 5 minutes
+          // Proactively re-check every 5 minutes
           const checkForUpdate = () => {
             registration.update().catch(() => {})
           }
@@ -96,15 +157,19 @@ export function PwaManager() {
           const handleVisibility = () => {
             if (document.visibilityState === "visible") {
               checkForUpdate()
+              checkNotificationStatus(registration)
             }
           }
           document.addEventListener("visibilitychange", handleVisibility)
-
-          return () => {
+          cleanupVisibility = () => {
             document.removeEventListener("visibilitychange", handleVisibility)
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          checkNotificationStatus()
+        })
+    } else {
+      checkNotificationStatus()
     }
 
     return () => {
@@ -114,6 +179,7 @@ export function PwaManager() {
         navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange)
       }
       if (updateInterval) window.clearInterval(updateInterval)
+      if (cleanupVisibility) cleanupVisibility()
     }
   }, [])
 
@@ -145,7 +211,62 @@ export function PwaManager() {
     waitingWorker.postMessage({ type: "SKIP_WAITING" })
   }
 
-  // Update popup takes priority over Install banner
+  const handleEnableNotifications = async () => {
+    setNotifMessage(null)
+    if (!("Notification" in window)) {
+      setNotifMessage("Notifications are not supported in this browser.")
+      return
+    }
+    if (Notification.permission === "denied") {
+      setNotifDenied(true)
+      setNotifMessage("Blocked in browser settings. Enable Notifications in Site Settings and reload.")
+      return
+    }
+
+    const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+    if (!vapidKey) {
+      setNotifMessage("Push key is not configured.")
+      return
+    }
+
+    setIsEnablingNotif(true)
+    try {
+      const permission = await Notification.requestPermission()
+      if (permission === "granted") {
+        const registration = await navigator.serviceWorker.ready
+        const existing = await registration.pushManager.getSubscription()
+        const subscription =
+          existing ||
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: base64ToUint8Array(vapidKey),
+          }))
+
+        const result = await savePushSubscription(JSON.parse(JSON.stringify(subscription)))
+        if (result.success) {
+          setShowNotifPrompt(false)
+          setNotifMessage(null)
+        } else {
+          // Still hide if user isn't logged in yet on login/public pages
+          if (result.error === "Unauthorized") {
+            setShowNotifPrompt(false)
+          } else {
+            setNotifMessage(result.error || "Could not save notification subscription.")
+          }
+        }
+      } else if (permission === "denied") {
+        setNotifDenied(true)
+        setNotifMessage("Permission denied. Allow notifications in browser site settings.")
+      } else {
+        setNotifMessage("Tap Enable to receive instant gate pass alerts.")
+      }
+    } catch {
+      setNotifMessage("Unable to enable push notifications on this device.")
+    }
+    setIsEnablingNotif(false)
+  }
+
+  // Priority 1: Update Available popup
   if (waitingWorker) {
     return (
       <div
@@ -197,6 +318,68 @@ export function PwaManager() {
     )
   }
 
+  // Priority 2: Enable Notifications popup (re-checked on refresh & reopen)
+  if (showNotifPrompt) {
+    return (
+      <div
+        role="dialog"
+        aria-live="polite"
+        aria-label="Enable notifications"
+        className="fixed bottom-4 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[360px] z-[60] rounded-2xl bg-white dark:bg-[#1c1c26] border border-[#8942FE]/25 shadow-[0_18px_48px_rgba(0,0,0,0.2)] p-4 sp-enter"
+      >
+        <div className="flex items-start gap-3">
+          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#8942FE]/12 text-[#8942FE] shrink-0">
+            <Bell className="w-5 h-5" strokeWidth={1.9} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">
+              {notifDenied ? "Notifications Blocked" : "Enable Notifications"}
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-snug">
+              {notifDenied
+                ? "Notifications are disabled for this app. Allow them in your browser or device settings to receive gate pass alerts."
+                : "Allow notifications to get instant gate pass approvals, rejections, and QR alerts on this device."}
+            </p>
+            {notifMessage && (
+              <p className="text-[11px] font-medium text-[#8942FE] dark:text-[#c0a5ff] mt-1.5 leading-snug">
+                {notifMessage}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowNotifPrompt(false)}
+            aria-label="Dismiss notification prompt"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="mt-3.5 flex items-center gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowNotifPrompt(false)}
+            className="h-9 px-4 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            Not now
+          </button>
+          {!notifDenied && (
+            <button
+              type="button"
+              disabled={isEnablingNotif}
+              onClick={handleEnableNotifications}
+              className="sp-press inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#8942FE] hover:bg-[#7431e8] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {isEnablingNotif ? "Enabling..." : "Allow Notifications"}
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Priority 3: Install App banner (Chrome/Edge Android & PC)
   if (showInstallBanner && deferredPrompt) {
     return (
       <div
@@ -249,6 +432,7 @@ export function PwaManager() {
     )
   }
 
+  // Priority 4: iOS Safari Add to Home Screen hint
   if (showIosHint) {
     return (
       <div
