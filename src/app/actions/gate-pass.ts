@@ -611,20 +611,15 @@ export async function reviewGatePass(passId: string, status: 'approved' | 'decli
   }
 
   const sanitizedRemark = remark && remark.trim().length > 0 ? remark.trim() : null
-  const isLocalDb = process.env.NEXT_PUBLIC_USE_LOCAL_DB === 'true'
-  const nextStatus = isLocalDb
-    ? status === 'approved'
-      ? 'PENDING_HOD'
-      : 'TG_REJECTED'
-    : status
+  const nextStatus = status === 'approved' ? 'PENDING_HOD' : 'TG_REJECTED'
 
   // Atomic Update: Enforces that exactly this TG owns it.
   const { data: updateData, error: updateError } = await supabase
     .from('gate_passes')
     .update({ 
       status: nextStatus,
-      tg_remark: isLocalDb ? sanitizedRemark : (status === 'declined' ? sanitizedRemark : null),
-      ...(isLocalDb ? { tg_reviewed_at: new Date().toISOString() } : {}),
+      tg_remark: sanitizedRemark,
+      tg_reviewed_at: new Date().toISOString(),
     })
     .eq('id', passId)
     .eq('tg_id', tgData.id)

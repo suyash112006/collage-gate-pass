@@ -18,21 +18,23 @@ async function requireGuardContext() {
     return { error: 'Unauthorized' as const }
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name, email, phone')
-    .eq('id', authData.user.id)
-    .single()
+  const [{ data: profile, error: profileError }, { data: guardRecord, error: guardError }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('role, full_name, email, phone')
+        .eq('id', authData.user.id)
+        .single(),
+      supabase
+        .from('guards')
+        .select('id, guard_id, gate_name, shift')
+        .eq('user_id', authData.user.id)
+        .single(),
+    ])
 
   if (profileError || !profile || profile.role !== 'guard') {
     return { error: 'Unauthorized: Gate Guard access required.' as const }
   }
-
-  const { data: guardRecord, error: guardError } = await supabase
-    .from('guards')
-    .select('id, guard_id, gate_name, shift')
-    .eq('user_id', authData.user.id)
-    .single()
 
   if (guardError || !guardRecord) {
     return { error: 'Gate Guard profile not found.' as const }

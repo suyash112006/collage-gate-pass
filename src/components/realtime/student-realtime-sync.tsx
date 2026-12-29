@@ -11,7 +11,7 @@ export function StudentRealtimeSync() {
       if (document.visibilityState === "visible") {
         router.refresh();
       }
-    }, 15000);
+    }, 60000);
     return () => clearInterval(interval);
   }, [router]);
 

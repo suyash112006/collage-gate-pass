@@ -509,17 +509,49 @@ export class NeonQueryBuilder implements PromiseLike<QueryResponse> {
         finalParams.push(this.limitCount)
       }
 
-      const sql = `SELECT * FROM ${tableSql} ${clause} ${orderSql} ${limitSql}`
+      const { baseCols, relations } = splitTopLevelSelect(this.selectCols)
+      const colSet = new Set<string>()
+      let useStar = baseCols.length === 0 || baseCols.includes('*')
+      if (!useStar) {
+        for (const c of baseCols) {
+          if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+            colSet.add(c)
+          } else {
+            useStar = true
+            break
+          }
+        }
+      }
+      if (!useStar && relations.length > 0) {
+        for (const rel of relations) {
+          if (rel.name === 'profiles') colSet.add('user_id')
+          else if (rel.name === 'students') colSet.add('student_id')
+          else if (rel.name === 'tgs') colSet.add('tg_id')
+          else if (rel.name === 'hods') colSet.add('hod_id')
+          else if (rel.name === 'guards') colSet.add('guard_id')
+          else if (rel.name === 'gate_passes') {
+            if (this.table === 'students') colSet.add('id')
+            else colSet.add('gate_pass_id')
+          }
+        }
+      }
+      const selectSql = useStar ? '*' : Array.from(colSet).map(assertIdentifier).join(', ')
+
+      const sql = `SELECT ${selectSql} FROM ${tableSql} ${clause} ${orderSql} ${limitSql}`
       const res = await dbQuery<Row>(sql, finalParams)
       const hydrated = await hydrateRelations(this.table, res.rows, this.selectCols)
 
       let totalCount: number | null = null
       if (this.wantCount) {
-        const countRes = await dbQuery<{ cnt: string }>(
-          `SELECT COUNT(*)::text AS cnt FROM ${tableSql} ${clause}`,
-          params
-        )
-        totalCount = Number(countRes.rows[0]?.cnt || '0')
+        if (this.limitCount === null) {
+          totalCount = hydrated.length
+        } else {
+          const countRes = await dbQuery<{ cnt: string }>(
+            `SELECT COUNT(*)::text AS cnt FROM ${tableSql} ${clause}`,
+            params
+          )
+          totalCount = Number(countRes.rows[0]?.cnt || '0')
+        }
       }
 
       if (this.mode === 'single') {

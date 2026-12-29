@@ -23,21 +23,23 @@ async function requireHodContext() {
     return { error: 'Unauthorized' as const }
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name, email, phone')
-    .eq('id', authData.user.id)
-    .single()
+  const [{ data: profile, error: profileError }, { data: hodRecord, error: hodError }] =
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .select('role, full_name, email, phone')
+        .eq('id', authData.user.id)
+        .single(),
+      supabase
+        .from('hods')
+        .select('id, hod_id, department')
+        .eq('user_id', authData.user.id)
+        .single(),
+    ])
 
   if (profileError || !profile || profile.role !== 'hod') {
     return { error: 'Unauthorized: HOD access required.' as const }
   }
-
-  const { data: hodRecord, error: hodError } = await supabase
-    .from('hods')
-    .select('id, hod_id, department')
-    .eq('user_id', authData.user.id)
-    .single()
 
   if (hodError || !hodRecord) {
     return { error: 'HOD profile not found.' as const }

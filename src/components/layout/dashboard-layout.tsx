@@ -1,6 +1,6 @@
 import React from "react"
 
-import { createClient, getAuthUser, getCurrentProfile } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { DashboardShell } from "./dashboard-shell"
 
 import type { PortalRole } from "@/lib/gate-pass-status"
@@ -23,23 +23,17 @@ export async function DashboardLayout({ children, userRole }: { children: React.
     
     if (authData?.user) {
       userEmail = authData.user.email
-      // Run cached profile lookup and unread count in parallel
-      const [profile, notifResult] = await Promise.all([
-        getCurrentProfile(),
-        supabase
-          .from('notifications')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', authData.user.id)
-          .eq('is_read', false)
-      ])
+      const metaName = authData.user.user_metadata?.full_name
+      if (typeof metaName === "string" && metaName.trim()) {
+        userName = metaName.trim()
+      }
 
-      if (profile?.full_name) {
-        userName = profile.full_name
-      }
-      if (profile?.email) {
-        userEmail = profile.email
-      }
-      
+      const notifResult = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', authData.user.id)
+        .eq('is_read', false)
+
       if (notifResult.count !== null && notifResult.count !== undefined) {
         unreadCount = notifResult.count
       }
