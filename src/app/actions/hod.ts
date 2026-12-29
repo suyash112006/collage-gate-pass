@@ -393,7 +393,7 @@ export async function reviewHodGatePass(
       await sendPushNotificationToUser(studentRow.user_id, {
         title,
         body: message,
-        url: '/student/passes',
+        url: `/student/passes/${passId}`,
       })
     } catch {
       // Non-fatal in local/offline mode

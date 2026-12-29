@@ -40,7 +40,7 @@ export function NotificationList({
   role,
 }: {
   initialNotifications: AppNotification[]
-  role: 'student' | 'tg'
+  role: 'student' | 'tg' | 'hod' | 'guard'
 }) {
   const [notifications, setNotifications] = useState<AppNotification[]>(initialNotifications)
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'requests' | 'system'>('all')
@@ -79,14 +79,22 @@ export function NotificationList({
       ]
 
       if (role === 'student') {
-        if (accountTypes.includes(n.type)) {
+        if (accountTypes.includes(n.type) || !n.gate_pass_id) {
           router.push(`/student/notifications/${n.id}`)
         } else {
           router.push(`/student/passes/${n.gate_pass_id}`)
         }
+      } else if (role === 'hod') {
+        if (n.gate_pass_id) {
+          router.push(`/hod/requests/${n.gate_pass_id}`)
+        } else {
+          router.push('/hod/passes')
+        }
+      } else if (role === 'guard') {
+        router.push('/guard/history')
       } else {
-        if (n.type === 'new_student_request') {
-          router.push(`/tg/students`)
+        if (n.type === 'new_student_request' || !n.gate_pass_id) {
+          router.push('/tg/students')
         } else {
           router.push(`/tg/requests/${n.gate_pass_id}`)
         }

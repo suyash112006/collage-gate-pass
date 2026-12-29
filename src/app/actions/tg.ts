@@ -15,6 +15,16 @@ async function notifyStudent(studentId: string, type: string, title: string, mes
       title: title,
       message: message
     });
+    try {
+      const { sendPushNotificationToUser } = await import('@/lib/push/send-push')
+      await sendPushNotificationToUser(student.user_id, {
+        title,
+        body: message,
+        url: '/student/dashboard',
+      })
+    } catch {
+      // Non-fatal if push is unconfigured or user has no subscriptions
+    }
   }
 }
 

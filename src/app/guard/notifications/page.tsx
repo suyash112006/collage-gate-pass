@@ -20,7 +20,7 @@ export default async function GuardNotificationsPage() {
         </div>
         <NotificationList
           initialNotifications={notifications as unknown as AppNotification[]}
-          role="tg"
+          role="guard"
         />
       </div>
     </DashboardLayout>

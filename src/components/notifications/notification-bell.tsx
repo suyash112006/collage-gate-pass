@@ -255,8 +255,19 @@ export function NotificationBell({ initialUnreadCount = 0 }: { initialUnreadCoun
 
           <div className="p-2 border-t border-[var(--color-border)] bg-[var(--color-background)]/40">
             <Link
-              href="/student/notifications"
-              onClick={() => setIsOpen(false)}
+              href={
+                pathname?.startsWith('/tg')
+                  ? '/tg/notifications'
+                  : pathname?.startsWith('/hod')
+                  ? '/hod/notifications'
+                  : pathname?.startsWith('/guard')
+                  ? '/guard/notifications'
+                  : '/student/notifications'
+              }
+              onClick={() => {
+                navSkipBackRef.current = true
+                setIsOpen(false)
+              }}
               className="flex items-center justify-center gap-1 h-8 rounded-xl text-xs font-medium text-[var(--color-text)] hover:text-[var(--color-portal)] hover:bg-[var(--color-surface)] transition-colors"
             >
               <span>View all notifications</span>

@@ -20,7 +20,7 @@ export default async function HodNotificationsPage() {
         </div>
         <NotificationList
           initialNotifications={notifications as unknown as AppNotification[]}
-          role="tg"
+          role="hod"
         />
       </div>
     </DashboardLayout>
