@@ -152,7 +152,7 @@ export default async function StudentRequestDetailPage({
     isTgRejected
   const isPendingHod = req.status === "TG_APPROVED" || req.status === "PENDING_HOD"
   const isHodDone = isApproved || isHodRejected
-  const qrPayload = req.qr_token || `GUARDIAN:${passCode}|${req.pass_date}|${req.leaving_time}-${req.expected_return_time}`
+  const qrPayload = req.qr_token || req.id
   const durationLabel = formatDuration(
     req.pass_date,
     req.leaving_time,

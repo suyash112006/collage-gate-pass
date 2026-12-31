@@ -43,7 +43,7 @@ export default async function StudentDashboardPage() {
       dbQuery<DashboardGatePass>(
         `SELECT gp.id, gp.reason, gp.destination, gp.pass_date, gp.return_date,
                 gp.leaving_time, gp.expected_return_time, gp.additional_info,
-                gp.status, gp.tg_remark, gp.created_at
+                gp.status, gp.tg_remark, gp.qr_token, gp.created_at
          FROM public.gate_passes gp
          INNER JOIN public.students s ON s.id = gp.student_id
          WHERE s.user_id = $1

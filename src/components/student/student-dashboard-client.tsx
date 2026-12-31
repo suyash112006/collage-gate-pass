@@ -46,6 +46,7 @@ export type DashboardGatePass = {
   additional_info: string | null
   status: string
   tg_remark: string | null
+  qr_token?: string | null
   created_at: string
 }
 
@@ -226,7 +227,7 @@ export function StudentDashboardClient({ student, passes }: StudentDashboardClie
   const latestApproved = passes.find((p) => isQrReadyStatus(p.status)) || null
   const latestApprovedOrRecent = latestApproved || passes[0] || null
   const activeQrPayload = latestApproved
-    ? `GUARDIAN:${shortPassCode(latestApproved.id)}|${student.studentId}|${latestApproved.pass_date}|${latestApproved.leaving_time}-${latestApproved.expected_return_time}`
+    ? latestApproved.qr_token || latestApproved.id
     : ""
 
   return (
